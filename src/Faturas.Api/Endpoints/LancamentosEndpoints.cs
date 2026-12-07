@@ -41,6 +41,16 @@ public static class LancamentosEndpoints
             return Results.Ok(l.ParaDto());
         });
 
+        // Marca/desmarca "já paguei" sem precisar mandar o resto dos dados.
+        grupo.MapPatch("/{id:int}/pago", async (int id, bool valor, BancoContexto db) =>
+        {
+            var l = await db.Lancamentos.FirstOrDefaultAsync(x => x.Id == id && x.Tipo == tipo);
+            if (l is null) return Results.NotFound();
+            l.Pago = valor;
+            await db.SaveChangesAsync();
+            return Results.Ok(l.ParaDto());
+        });
+
         grupo.MapDelete("/{id:int}", async (int id, BancoContexto db) =>
             await db.Lancamentos.Where(x => x.Id == id && x.Tipo == tipo).ExecuteDeleteAsync() > 0
                 ? Results.NoContent() : Results.NotFound());
@@ -52,7 +62,8 @@ public static class LancamentosEndpoints
             var origem = await db.Lancamentos.Where(l => l.Tipo == tipo && l.Mes == de).ToListAsync();
             var copias = origem.Select(l => new Lancamento
             {
-                Tipo = tipo, Mes = para, Descricao = l.Descricao, Valor = l.Valor, Categoria = l.Categoria
+                Tipo = tipo, Mes = para, Descricao = l.Descricao, Valor = l.Valor, Categoria = l.Categoria,
+                Pago = false // no mês novo ainda não foi pago
             }).ToList();
             db.Lancamentos.AddRange(copias);
             await db.SaveChangesAsync();
@@ -72,5 +83,6 @@ public static class LancamentosEndpoints
         l.Descricao = n.Descricao.Trim();
         l.Valor = n.Valor;
         l.Categoria = string.IsNullOrWhiteSpace(n.Categoria) ? "Outros" : n.Categoria;
+        l.Pago = n.Pago;
     }
 }

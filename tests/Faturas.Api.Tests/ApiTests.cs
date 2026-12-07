@@ -57,6 +57,63 @@ public class ApiTests : IClassFixture<ApiTests.Fabrica>
         return form;
     }
 
+    private static MultipartFormDataContent CsvsComBanco(string mes, params (string Nome, string Banco, string Conteudo)[] arquivos)
+    {
+        var form = new MultipartFormDataContent { { new StringContent(mes), "mes" } };
+        foreach (var (nome, banco, conteudo) in arquivos)
+        {
+            form.Add(new StringContent(banco), "bancos");
+            form.Add(new StringContent(conteudo), "arquivos", nome);
+        }
+        return form;
+    }
+
+    [Fact]
+    public async Task Resumo_tem_uma_linha_por_banco_e_renomear_junta_faturas()
+    {
+        const string mes = "2026-04";
+        var r = await (await _http.PostAsync("api/faturas/importar", CsvsComBanco(mes,
+                ("fatura1.csv", "Nubank", "01/04/2026;A;100,00\n"),
+                ("fatura2.csv", "Itaú", "02/04/2026;B;40,00\n"),
+                ("extra.csv", "", "03/04/2026;C;10,00\n"))))
+            .Content.ReadFromJsonAsync<ImportacaoResultado>();
+        Assert.Equal(["Nubank", "Itaú", "extra"], r!.Faturas.Select(f => f.Banco));
+
+        var resumo = await _http.GetFromJsonAsync<ResumoMes>($"api/resumo/{mes}");
+        Assert.Equal(3, resumo!.Bancos.Count);
+        Assert.Equal(150m, resumo.TotalFaturas);
+
+        // Renomeia "extra" para "Nubank": as duas faturas viram uma linha só.
+        (await _http.PatchAsJsonAsync($"api/faturas/{r.Faturas[2].Id}", new FaturaAlteracao("nubank"))).EnsureSuccessStatusCode();
+        resumo = await _http.GetFromJsonAsync<ResumoMes>($"api/resumo/{mes}");
+        Assert.Equal(2, resumo!.Bancos.Count);
+        var nubank = resumo.Bancos.Single(b => b.Banco.Equals("Nubank", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(110m, nubank.Total);
+        Assert.Equal(2, nubank.Faturas);
+    }
+
+    [Fact]
+    public async Task Marcar_gasto_fixo_como_pago()
+    {
+        const string mes = "2026-03";
+        var aluguel = await (await _http.PostAsJsonAsync("api/gastos-fixos", new LancamentoNovo(mes, "Aluguel", 1000m, "Moradia")))
+            .Content.ReadFromJsonAsync<LancamentoDto>();
+        (await _http.PostAsJsonAsync("api/gastos-fixos", new LancamentoNovo(mes, "Luz", 200m, "Contas da casa"))).EnsureSuccessStatusCode();
+
+        var pago = await (await _http.PatchAsync($"api/gastos-fixos/{aluguel!.Id}/pago?valor=true", null))
+            .Content.ReadFromJsonAsync<LancamentoDto>();
+        Assert.True(pago!.Pago);
+
+        var resumo = await _http.GetFromJsonAsync<ResumoMes>($"api/resumo/{mes}");
+        Assert.Equal(1000m, resumo!.GastosFixosPagos);
+        Assert.Equal(200m, resumo.GastosFixosPendentes);
+
+        // Ao copiar para o mês seguinte, tudo volta a "não pago".
+        var copias = await (await _http.PostAsync($"api/gastos-fixos/copiar?de={mes}&para=2026-02", null))
+            .Content.ReadFromJsonAsync<LancamentoDto[]>();
+        Assert.All(copias!, c => Assert.False(c.Pago));
+    }
+
     [Fact]
     public async Task Sem_login_retorna_401()
     {

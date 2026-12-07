@@ -35,17 +35,22 @@ public class ApiCliente(HttpClient http, Sessao sessao)
     public Task<ResumoMes> ResumoAsync(string mes) => GetAsync<ResumoMes>($"api/resumo/{mes}");
 
     // ---------- Faturas e compras ----------
-    public async Task<ImportacaoResultado> ImportarAsync(string mes, IReadOnlyList<IBrowserFile> arquivos)
+    /// <summary>Envia os CSVs. Cada arquivo vai com o nome do banco que você digitou.</summary>
+    public async Task<ImportacaoResultado> ImportarAsync(string mes, IReadOnlyList<(IBrowserFile Arquivo, string Banco)> itens)
     {
         using var form = new MultipartFormDataContent { { new StringContent(mes), "mes" } };
-        foreach (var arquivo in arquivos)
+        foreach (var (arquivo, banco) in itens)
         {
+            form.Add(new StringContent(banco), "bancos");
             var corpo = new StreamContent(arquivo.OpenReadStream(TamanhoMaximo));
             corpo.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
             form.Add(corpo, "arquivos", arquivo.Name);
         }
         return await EnviarAsync<ImportacaoResultado>(HttpMethod.Post, "api/faturas/importar", form);
     }
+
+    public Task<FaturaDto> RenomearFaturaAsync(int id, string banco) =>
+        EnviarAsync<FaturaDto>(HttpMethod.Patch, $"api/faturas/{id}", JsonContent.Create(new FaturaAlteracao(banco)));
 
     public Task ApagarFaturaAsync(int id) => EnviarAsync<object>(HttpMethod.Delete, $"api/faturas/{id}");
 
@@ -64,6 +69,9 @@ public class ApiCliente(HttpClient http, Sessao sessao)
         EnviarAsync<LancamentoDto>(HttpMethod.Put, $"api/{rota}/{id}", JsonContent.Create(novo));
 
     public Task ApagarLancamentoAsync(string rota, int id) => EnviarAsync<object>(HttpMethod.Delete, $"api/{rota}/{id}");
+
+    public Task<LancamentoDto> MarcarPagoAsync(string rota, int id, bool pago) =>
+        EnviarAsync<LancamentoDto>(HttpMethod.Patch, $"api/{rota}/{id}/pago?valor={(pago ? "true" : "false")}");
 
     public Task<LancamentoDto[]> CopiarLancamentosAsync(string rota, string de, string para) =>
         EnviarAsync<LancamentoDto[]>(HttpMethod.Post, $"api/{rota}/copiar?de={de}&para={para}");

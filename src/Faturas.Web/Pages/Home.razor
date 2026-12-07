@@ -32,6 +32,45 @@ else if (resumo is not null)
         </div>
     </section>
 
+    <section class="cartao">
+        <h2>Resumo do mês</h2>
+        <table class="tabela-resumo">
+            <tbody>
+                <tr class="linha-grupo"><td>💰 Receitas</td><td class="direita positivo">+ @Moeda(resumo.TotalReceitas)</td></tr>
+
+                <tr class="linha-grupo">
+                    <td>
+                        🏠 Gastos fixos
+                        @if (resumo.TotalGastosFixos > 0)
+                        {
+                            <small class="suave"> · pagos @Moeda(resumo.GastosFixosPagos) · a pagar @Moeda(resumo.GastosFixosPendentes)</small>
+                        }
+                    </td>
+                    <td class="direita">− @Moeda(resumo.TotalGastosFixos)</td>
+                </tr>
+
+                <tr class="linha-grupo"><td colspan="2">💳 Faturas do cartão</td></tr>
+                @if (resumo.Bancos.Count == 0)
+                {
+                    <tr class="linha-banco"><td class="suave">Nenhuma fatura importada</td><td></td></tr>
+                }
+                @foreach (var b in resumo.Bancos)
+                {
+                    <tr class="linha-banco">
+                        <td>@b.Banco <small class="suave">(@b.Compras compras@(b.Faturas > 1 ? $", {b.Faturas} arquivos" : ""))</small></td>
+                        <td class="direita">− @Moeda(b.Total)</td>
+                    </tr>
+                }
+                <tr class="linha-subtotal"><td>Total das faturas</td><td class="direita">− @Moeda(resumo.TotalFaturas)</td></tr>
+
+                <tr class="linha-saldo">
+                    <td>Saldo do mês</td>
+                    <td class="direita @(resumo.Saldo < 0 ? "negativo" : "positivo")">@Moeda(resumo.Saldo)</td>
+                </tr>
+            </tbody>
+        </table>
+    </section>
+
     @if (resumo.Categorias.Count == 0)
     {
         <section class="cartao vazio">
@@ -69,11 +108,16 @@ else if (resumo is not null)
     {
         <section class="cartao">
             <h2>Faturas importadas neste mês</h2>
+            <p class="suave pequeno">Mude o nome do banco aqui: faturas com o mesmo nome se juntam numa linha no resumo.</p>
             <ul class="lista-simples">
                 @foreach (var f in resumo.Faturas)
                 {
                     <li>
-                        <span>📄 @f.NomeArquivo <small class="suave">(@f.Quantidade compras)</small></span>
+                        <span class="fatura-nome">
+                            <input class="campo-inline campo-banco" value="@f.Banco" title="Nome do banco"
+                                   @onchange="e => RenomearAsync(f, e.Value?.ToString())" />
+                            <small class="suave">📄 @f.NomeArquivo · @f.Quantidade compras</small>
+                        </span>
                         <span class="lista-direita">
                             <strong>@Moeda(f.Total)</strong>
                             <button class="botao-icone" title="Apagar esta fatura" @onclick="() => ApagarAsync(f)">🗑️</button>
@@ -96,6 +140,13 @@ else if (resumo is not null)
     }
 
     private void Selecionar(string categoria) => selecionada = selecionada == categoria ? null : categoria;
+
+    private Task RenomearAsync(FaturaDto f, string? banco) => ExecutarAsync(async () =>
+    {
+        if (string.IsNullOrWhiteSpace(banco)) return;
+        await Api.RenomearFaturaAsync(f.Id, banco);
+        await CarregarAsync();
+    });
 
     private Task ApagarAsync(FaturaDto f) => ExecutarAsync(async () =>
     {

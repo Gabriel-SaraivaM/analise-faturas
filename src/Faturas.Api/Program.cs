@@ -34,7 +34,12 @@ builder.Services.AddScoped<IAnalisador, AnalisadorGemini>();
 builder.Services.AddScoped<ChatIa>();
 
 // ---------- Banco de dados (Neon/Postgres em produção, SQLite no seu PC) ----------
-builder.Services.AddDbContext<BancoContexto>(o => o.UsarBanco(builder.Configuration.GetConnectionString("Banco")));
+var conexaoBanco = builder.Configuration.GetConnectionString("Banco") ?? builder.Configuration["DATABASE_URL"];
+if (string.IsNullOrWhiteSpace(conexaoBanco) && !builder.Environment.IsDevelopment())
+    throw new InvalidOperationException(
+        "Banco não configurado: crie a variável de ambiente ConnectionStrings__Banco (dois sublinhados) " +
+        "com a connection string do Neon. O SQLite local só é usado no seu PC.");
+builder.Services.AddDbContext<BancoContexto>(o => o.UsarBanco(conexaoBanco));
 
 // ---------- Login com JWT ----------
 builder.Services
@@ -64,9 +69,9 @@ builder.Services.AddRateLimiter(o =>
 
 var app = builder.Build();
 
-// Cria as tabelas na primeira vez que a API sobe (se ainda não existirem).
+// Cria as tabelas na primeira vez e acrescenta colunas novas em bancos que já existem.
 using (var escopo = app.Services.CreateScope())
-    escopo.ServiceProvider.GetRequiredService<BancoContexto>().Database.EnsureCreated();
+    AtualizadorBanco.Atualizar(escopo.ServiceProvider.GetRequiredService<BancoContexto>());
 
 app.UseCors();
 app.UseRateLimiter();

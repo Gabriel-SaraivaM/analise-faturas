@@ -52,7 +52,7 @@ public class AnalisadorPorRegras : IAnalisador
 
         var maior = resumo.FirstOrDefault();
         if (maior is not null)
-            dicas.Add($"Sua maior categoria é {maior.Categoria} ({maior.Percentual}% do total, {maior.Total.ToString("C", br)}). Comece revisando por ela.");
+            dicas.Add($"Sua maior categoria é {maior.Categoria} ({maior.Percentual.ToString("0.#", br)}% do total, {maior.Total.ToString("C", br)}). Comece revisando por ela.");
 
         var assinaturas = resumo.FirstOrDefault(r => r.Categoria == "Assinaturas");
         if (assinaturas is not null)
