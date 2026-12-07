@@ -34,7 +34,12 @@ builder.Services.AddScoped<IAnalisador, AnalisadorGemini>();
 builder.Services.AddScoped<ChatIa>();
 
 // ---------- Banco de dados (Neon/Postgres em produção, SQLite no seu PC) ----------
-builder.Services.AddDbContext<BancoContexto>(o => o.UsarBanco(builder.Configuration.GetConnectionString("Banco")));
+var conexaoBanco = builder.Configuration.GetConnectionString("Banco") ?? builder.Configuration["DATABASE_URL"];
+if (string.IsNullOrWhiteSpace(conexaoBanco) && !builder.Environment.IsDevelopment())
+    throw new InvalidOperationException(
+        "Banco não configurado: crie a variável de ambiente ConnectionStrings__Banco (dois sublinhados) " +
+        "com a connection string do Neon. O SQLite local só é usado no seu PC.");
+builder.Services.AddDbContext<BancoContexto>(o => o.UsarBanco(conexaoBanco));
 
 // ---------- Login com JWT ----------
 builder.Services
