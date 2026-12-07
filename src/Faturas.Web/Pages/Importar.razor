@@ -1,0 +1,73 @@
+@page "/importar"
+@inherits PaginaProtegida
+
+<PageTitle>Importar · Análise de Faturas</PageTitle>
+
+<section class="cartao">
+    <h1>Importar faturas</h1>
+    <p class="suave">
+        Escolha um ou mais arquivos <strong>CSV</strong> (data, descrição, valor). Todos entram em
+        <strong>@EstadoMes.Nome(Mes)</strong> e se somam às faturas que já estão lá. Para outro mês, troque no topo.
+    </p>
+
+    <label class="area-upload @(enviando ? "desativada" : "")">
+        <InputFile OnChange="Escolher" accept=".csv,text/csv" multiple disabled="@enviando" />
+        <span>@(arquivos.Count == 0 ? "Clique para escolher os arquivos .csv" : $"{arquivos.Count} arquivo(s) escolhido(s) — clique para trocar")</span>
+    </label>
+
+    @if (arquivos.Count > 0)
+    {
+        <ul class="lista-simples">
+            @foreach (var a in arquivos)
+            {
+                <li><span>📄 @a.Name</span><small class="suave">@(a.Size / 1024) KB</small></li>
+            }
+        </ul>
+        <button class="botao" disabled="@enviando" @onclick="ImportarAsync">
+            @(enviando ? "Importando e categorizando..." : $"Importar para {EstadoMes.Nome(Mes)}")
+        </button>
+    }
+
+    @if (Erro is not null) { <p class="alerta">@Erro</p> }
+
+    @if (resultado is not null)
+    {
+        <div class="sucesso">
+            ✅ @resultado.Compras compras importadas de @resultado.Faturas.Count arquivo(s),
+            categorizadas por @(resultado.Fonte == "IA" ? "IA" : "regras automáticas").
+            <a href="">Ver resumo</a> · <a href="compras">Revisar compras</a>
+        </div>
+        @foreach (var e in resultado.Erros) { <p class="alerta">@e</p> }
+    }
+</section>
+
+@code {
+    private List<IBrowserFile> arquivos = [];
+    private ImportacaoResultado? resultado;
+    private bool enviando;
+
+    protected override Task CarregarAsync() => Task.CompletedTask;
+
+    private void Escolher(InputFileChangeEventArgs e)
+    {
+        resultado = null;
+        Erro = null;
+        arquivos = e.GetMultipleFiles(20).ToList();
+        if (arquivos.Any(a => a.Size > ApiCliente.TamanhoMaximo))
+        {
+            Erro = "Cada arquivo pode ter no máximo 2 MB.";
+            arquivos.Clear();
+        }
+    }
+
+    private async Task ImportarAsync()
+    {
+        enviando = true;
+        await ExecutarAsync(async () =>
+        {
+            resultado = await Api.ImportarAsync(Mes, arquivos);
+            arquivos = [];
+        });
+        enviando = false;
+    }
+}

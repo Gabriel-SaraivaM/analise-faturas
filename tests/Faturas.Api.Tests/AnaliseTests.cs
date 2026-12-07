@@ -62,3 +62,37 @@ public class AnaliseTests
         Assert.Single(r.Sugestoes);
     }
 }
+
+public class ChatEBancoTests
+{
+    [Fact]
+    public void Chat_descarta_acoes_invalidas()
+    {
+        var json = """
+            {"resposta":"Ok","acoes":[
+              {"tipo":"categoria","compraId":1,"novoValor":"Lazer","explicacao":"cinema"},
+              {"tipo":"categoria","compraId":99,"novoValor":"Lazer"},
+              {"tipo":"categoria","compraId":1,"novoValor":"Inventada"},
+              {"tipo":"nome","compraId":2,"novoValor":"Barbeiro"},
+              {"tipo":"apagar","compraId":2,"novoValor":"x"}]}
+            """;
+
+        var r = ChatIa.LerResposta(json, new HashSet<int> { 1, 2 });
+
+        Assert.Equal("Ok", r.Texto);
+        Assert.Equal(2, r.Acoes.Count);
+    }
+
+    [Fact]
+    public void Converte_url_do_neon_para_formato_do_npgsql()
+    {
+        var c = global::Faturas.Api.Dados.ConfiguracaoBanco.ConverterUrlPostgres(
+            "postgresql://usuario:s%40nha@ep-abc.sa-east-1.aws.neon.tech/neondb?sslmode=require");
+
+        Assert.Contains("Host=ep-abc.sa-east-1.aws.neon.tech", c);
+        Assert.Contains("Database=neondb", c);
+        Assert.Contains("Username=usuario", c);
+        Assert.Contains("Password=s@nha", c);
+        Assert.Contains("SSL Mode=Require", c);
+    }
+}

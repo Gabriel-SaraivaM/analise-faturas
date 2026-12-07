@@ -1,0 +1,57 @@
+@* Gráfico de rosca (pizza com furo) desenhado só com SVG, sem biblioteca.
+   Truque: cada fatia é um círculo com borda (stroke). "stroke-dasharray" diz quanto
+   da borda é desenhado e "stroke-dashoffset" diz onde a fatia começa. *@
+
+<div class="pizza">
+    <svg viewBox="0 0 42 42" role="img" aria-label="Gastos por categoria">
+        <circle cx="21" cy="21" r="@RaioTexto" fill="transparent" stroke="var(--cor-fundo)" stroke-width="6" />
+        @{ decimal acumulado = 0; var i = 0; }
+        @foreach (var fatia in Fatias)
+        {
+            var cor = Cores[i++ % Cores.Length];
+            var tamanho = (double)fatia.Percentual;
+            <circle cx="21" cy="21" r="@RaioTexto" fill="transparent"
+                    stroke="@cor" stroke-width="@(Selecionada == fatia.Categoria ? "7.5" : "6")"
+                    stroke-dasharray="@Num(tamanho) @Num(100 - tamanho)"
+                    stroke-dashoffset="@Num(25 - (double)acumulado)"
+                    class="fatia" @onclick="() => OnSelecionar.InvokeAsync(fatia.Categoria)">
+                <title>@fatia.Categoria: @fatia.Percentual%</title>
+            </circle>
+            acumulado += fatia.Percentual;
+        }
+        <text x="21" y="20" class="pizza-total-rotulo">Total</text>
+        <text x="21" y="25" class="pizza-total-valor">@Total.ToString("C0", CultureInfo.GetCultureInfo("pt-BR"))</text>
+    </svg>
+
+    <ul class="legenda">
+        @{ var j = 0; }
+        @foreach (var fatia in Fatias)
+        {
+            var cor = Cores[j++ % Cores.Length];
+            <li class="@(Selecionada == fatia.Categoria ? "ativa" : "")" @onclick="() => OnSelecionar.InvokeAsync(fatia.Categoria)">
+                <span class="bolinha" style="background:@cor"></span>
+                <span class="nome">@fatia.Categoria</span>
+                <span class="pct">@fatia.Percentual%</span>
+            </li>
+        }
+    </ul>
+</div>
+
+@code {
+    // Raio escolhido para a circunferência dar exatamente 100 (2 * π * r ≈ 100).
+    private const string RaioTexto = "15.91549430918954"; // texto com ponto: o SVG não aceita vírgula
+
+    // Paleta com bom contraste entre vizinhos.
+    public static readonly string[] Cores =
+    [
+        "#4f46e5", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6",
+        "#ec4899", "#14b8a6", "#f97316", "#64748b", "#84cc16", "#a855f7"
+    ];
+
+    [Parameter, EditorRequired] public IReadOnlyList<ResumoCategoria> Fatias { get; set; } = [];
+    [Parameter] public decimal Total { get; set; }
+    [Parameter] public string? Selecionada { get; set; }
+    [Parameter] public EventCallback<string> OnSelecionar { get; set; }
+
+    private static string Num(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+}

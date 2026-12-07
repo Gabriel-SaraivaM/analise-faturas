@@ -19,3 +19,5 @@ services:
         generateValue: true
       - key: Gemini__ChaveApi
         sync: false
+      - key: ConnectionStrings__Banco
+        sync: false

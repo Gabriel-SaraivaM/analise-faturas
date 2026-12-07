@@ -16,7 +16,19 @@ Navegador ──► GitHub Pages (Blazor WebAssembly: telas em C#, HTML e CSS)
 ```
 
 - **Senha e chave da IA ficam só na API** (variáveis de ambiente no Render), nunca no código nem no site.
-- **Nada é guardado**: a fatura é analisada e descartada.
+- **Dados guardados no Neon** (Postgres gratuito): faturas, compras editadas, receitas, gastos fixos e suas regras.
+  No seu PC, sem configurar nada, a API usa um arquivo SQLite local (`faturas-local.db`).
+
+## Abas do site
+
+| Aba | O que faz |
+|---|---|
+| 📊 Resumo | Receitas − faturas − gastos fixos = saldo, gráfico de rosca por categoria e dicas |
+| 🧾 Compras | Editar nome e categoria de cada compra. Com "Lembrar para compras iguais", vale para as próximas faturas |
+| 💰 Receitas | Salário, freelas etc. do mês |
+| 🏠 Gastos fixos | Aluguel, luz, água... (botão para copiar do mês anterior) |
+| ⬆️ Importar | Um ou vários CSVs de uma vez; tudo soma no mês escolhido no topo |
+| 💬 Chat com IA | Perguntas sobre o mês; a IA sugere mudanças e você clica em "Aplicar" |
 - **Privacidade**: antes de ir para a IA, a descrição passa pelo `Anonimizador` (remove números longos e e-mails).
   No plano gratuito do Gemini o Google pode usar o conteúdo enviado para melhorar seus produtos.
 
@@ -25,7 +37,7 @@ Navegador ──► GitHub Pages (Blazor WebAssembly: telas em C#, HTML e CSS)
 | Pasta | O que é | O que você aprende |
 |---|---|---|
 | `src/Faturas.Shared` | `record`s compartilhados entre site e API | tipos, records, projetos referenciados |
-| `src/Faturas.Api` | API (Minimal APIs, JWT, CORS, rate limit, HttpClient) | ASP.NET Core, injeção de dependência, interfaces |
+| `src/Faturas.Api` | API (Minimal APIs, JWT, CORS, rate limit, HttpClient, Entity Framework Core) | ASP.NET Core, injeção de dependência, interfaces, banco de dados |
 | `src/Faturas.Web` | Site Blazor WebAssembly | componentes `.razor`, formulários, chamadas HTTP |
 | `src/Faturas.Web/wwwroot/css/app.css` | Todo o visual, escrito à mão | CSS: variáveis, flexbox, grid, responsivo |
 | `tests/Faturas.Api.Tests` | Testes xUnit (unidade e ponta a ponta) | testes automatizados |
@@ -67,6 +79,8 @@ Para testar, use o arquivo [`exemplos/fatura-exemplo.csv`](exemplos/fatura-exemp
    - `Auth__Usuario`: seu usuário
    - `Auth__SenhaHash`: o hash gerado com `hash-senha`
    - `Gemini__ChaveApi`: chave criada em [aistudio.google.com](https://aistudio.google.com/apikey) (opcional)
+   - `ConnectionStrings__Banco`: connection string do [Neon](https://neon.com) (botão **Connect**, formato `postgresql://...`).
+     As tabelas são criadas sozinhas na primeira vez que a API sobe.
    - `Auth__JwtChave` é gerada automaticamente.
 4. Anote o endereço da API (ex.: `https://analise-faturas-api.onrender.com`). Se for diferente, ajuste
    `src/Faturas.Web/wwwroot/appsettings.Production.json`.
@@ -95,7 +109,7 @@ Valores negativos (pagamentos e estornos) aparecem na lista, mas não entram nos
 ## Ideias para os próximos passos
 
 - [ ] Ler PDF da fatura, além de CSV
-- [ ] Guardar histórico mês a mês (banco de dados gratuito, ex.: Postgres)
-- [ ] Gráfico de pizza ou de linha com a evolução dos gastos
+- [ ] Gráfico de linha com a evolução dos gastos mês a mês
+- [ ] Trocar `EnsureCreated` por migrations do EF Core (para evoluir as tabelas sem perder dados)
 - [ ] Modo escuro no CSS (dica: `@media (prefers-color-scheme: dark)` + variáveis)
 - [ ] Permitir corrigir a categoria de uma compra na tabela

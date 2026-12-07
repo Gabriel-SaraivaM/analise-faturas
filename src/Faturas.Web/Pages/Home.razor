@@ -1,164 +1,105 @@
 @page "/"
-@inject ApiCliente Api
-@inject Sessao Sessao
-@inject NavigationManager Nav
+@inherits PaginaProtegida
 
-<PageTitle>Análise de Faturas</PageTitle>
+<PageTitle>Resumo · Análise de Faturas</PageTitle>
 
-@if (!pronto)
+<h1>Resumo de @EstadoMes.Nome(Mes)</h1>
+
+@if (Erro is not null) { <p class="alerta">@Erro</p> }
+
+@if (Carregando)
 {
     <p class="suave">Carregando...</p>
 }
-else
+else if (resumo is not null)
 {
-    <section class="cartao">
-        <h1>Enviar fatura</h1>
-        <p class="suave">
-            Exporte a fatura do seu banco em <strong>CSV</strong> com as colunas data, descrição e valor.
-            Para a IA vão só a descrição da compra e o valor.
-        </p>
-
-        <label class="area-upload @(carregando ? "desativada" : "")">
-            <InputFile OnChange="EnviarAsync" accept=".csv,text/csv" disabled="@carregando" />
-            <span>@(carregando ? "Analisando..." : "Clique para escolher o arquivo .csv")</span>
-        </label>
-
-        @if (erro is not null)
-        {
-            <p class="alerta">@erro</p>
-        }
+    <section class="indicadores">
+        <div class="indicador">
+            <span class="rotulo">Receitas</span>
+            <span class="valor positivo">@Moeda(resumo.TotalReceitas)</span>
+        </div>
+        <div class="indicador">
+            <span class="rotulo">Faturas do cartão</span>
+            <span class="valor">@Moeda(resumo.TotalFaturas)</span>
+        </div>
+        <div class="indicador">
+            <span class="rotulo">Gastos fixos</span>
+            <span class="valor">@Moeda(resumo.TotalGastosFixos)</span>
+        </div>
+        <div class="indicador destaque">
+            <span class="rotulo">Saldo (receitas − gastos)</span>
+            <span class="valor @(resumo.Saldo < 0 ? "negativo" : "positivo")">@Moeda(resumo.Saldo)</span>
+        </div>
     </section>
 
-    @if (resultado is not null)
+    @if (resumo.Categorias.Count == 0)
     {
-        <section class="indicadores">
-            <div class="indicador">
-                <span class="rotulo">Total gasto</span>
-                <span class="valor">@Moeda(resultado.Total)</span>
-            </div>
-            <div class="indicador">
-                <span class="rotulo">Compras</span>
-                <span class="valor">@resultado.Transacoes.Count(t => t.Valor > 0)</span>
-            </div>
-            <div class="indicador">
-                <span class="rotulo">Maior categoria</span>
-                <span class="valor">@(resultado.Categorias.FirstOrDefault()?.Categoria ?? "-")</span>
-            </div>
+        <section class="cartao vazio">
+            <p>Nenhum gasto em @EstadoMes.Nome(Mes) ainda.</p>
+            <p><a href="importar">Importe uma fatura</a> ou <a href="gastos-fixos">adicione gastos fixos</a>.</p>
         </section>
-
+    }
+    else
+    {
         <div class="grade">
             <section class="cartao">
-                <h2>Gastos por categoria</h2>
-                <ul class="barras">
-                    @foreach (var c in resultado.Categorias)
-                    {
-                        <li class="@(filtro == c.Categoria ? "ativa" : "")" @onclick="() => Filtrar(c.Categoria)">
-                            <div class="barra-topo">
-                                <span>@c.Categoria</span>
-                                <span>@Moeda(c.Total) <small>(@c.Percentual%)</small></span>
-                            </div>
-                            <div class="barra"><div class="preenchimento" style="width:@(c.Percentual.ToString(CultureInfo.InvariantCulture))%"></div></div>
-                        </li>
-                    }
-                </ul>
-                <p class="suave pequeno">Categorizado por: @(resultado.Fonte == "IA" ? "IA (Gemini)" : "regras automáticas")</p>
+                <h2>Para onde foi o dinheiro</h2>
+                <GraficoPizza Fatias="resumo.Categorias" Total="resumo.TotalFaturas + resumo.TotalGastosFixos"
+                              Selecionada="@selecionada" OnSelecionar="Selecionar" />
+                @if (selecionada is not null && resumo.Categorias.FirstOrDefault(c => c.Categoria == selecionada) is { } cat)
+                {
+                    <p class="suave pequeno">
+                        @cat.Categoria: @Moeda(cat.Total) em @cat.Quantidade lançamento(s).
+                        <a href="compras?categoria=@Uri.EscapeDataString(cat.Categoria)">Ver compras</a>
+                    </p>
+                }
             </section>
 
             <section class="cartao">
                 <h2>Onde economizar</h2>
                 <ul class="sugestoes">
-                    @foreach (var s in resultado.Sugestoes)
-                    {
-                        <li>@s</li>
-                    }
+                    @foreach (var s in resumo.Sugestoes) { <li>@s</li> }
                 </ul>
+                <p class="suave pequeno">Quer dicas mais detalhadas? <a href="chat">Pergunte à IA</a>.</p>
             </section>
         </div>
+    }
 
+    @if (resumo.Faturas.Count > 0)
+    {
         <section class="cartao">
-            <div class="titulo-com-acao">
-                <h2>Compras @(filtro is null ? "" : $"· {filtro}")</h2>
-                @if (filtro is not null)
+            <h2>Faturas importadas neste mês</h2>
+            <ul class="lista-simples">
+                @foreach (var f in resumo.Faturas)
                 {
-                    <button class="botao botao-secundario" @onclick="() => Filtrar(null)">Mostrar todas</button>
+                    <li>
+                        <span>📄 @f.NomeArquivo <small class="suave">(@f.Quantidade compras)</small></span>
+                        <span class="lista-direita">
+                            <strong>@Moeda(f.Total)</strong>
+                            <button class="botao-icone" title="Apagar esta fatura" @onclick="() => ApagarAsync(f)">🗑️</button>
+                        </span>
+                    </li>
                 }
-            </div>
-            <div class="tabela-rolagem">
-                <table>
-                    <thead>
-                        <tr><th>Data</th><th>Descrição</th><th>Categoria</th><th class="direita">Valor</th></tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var t in TransacoesVisiveis)
-                        {
-                            <tr class="@(t.Valor < 0 ? "estorno" : "")">
-                                <td>@t.Data.ToString("dd/MM")</td>
-                                <td>@t.Descricao</td>
-                                <td><span class="etiqueta">@t.Categoria</span></td>
-                                <td class="direita">@Moeda(t.Valor)</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
+            </ul>
         </section>
     }
 }
 
 @code {
-    private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
+    private ResumoMes? resumo;
+    private string? selecionada;
 
-    private bool pronto;
-    private bool carregando;
-    private string? erro;
-    private string? filtro;
-    private AnaliseResultado? resultado;
-
-    private IEnumerable<Transacao> TransacoesVisiveis =>
-        resultado!.Transacoes
-            .Where(t => filtro is null || t.Categoria == filtro)
-            .OrderByDescending(t => t.Valor);
-
-    protected override async Task OnInitializedAsync()
+    protected override async Task CarregarAsync()
     {
-        await Sessao.CarregarAsync();
-        if (!Sessao.Logado)
-        {
-            Nav.NavigateTo("login");
-            return;
-        }
-        pronto = true;
+        resumo = await Api.ResumoAsync(Mes);
+        selecionada = null;
     }
 
-    private async Task EnviarAsync(InputFileChangeEventArgs e)
+    private void Selecionar(string categoria) => selecionada = selecionada == categoria ? null : categoria;
+
+    private Task ApagarAsync(FaturaDto f) => ExecutarAsync(async () =>
     {
-        erro = null;
-        if (e.File.Size > ApiCliente.TamanhoMaximo)
-        {
-            erro = "O arquivo passa de 2 MB.";
-            return;
-        }
-
-        carregando = true;
-        try
-        {
-            var (r, falha) = await Api.AnalisarAsync(e.File);
-            resultado = r;
-            erro = falha;
-            filtro = null;
-            if (!Sessao.Logado) Nav.NavigateTo("login");
-        }
-        catch (HttpRequestException)
-        {
-            erro = "Não consegui falar com a API. Tente de novo em alguns segundos.";
-        }
-        finally
-        {
-            carregando = false;
-        }
-    }
-
-    private void Filtrar(string? categoria) => filtro = filtro == categoria ? null : categoria;
-
-    private static string Moeda(decimal valor) => valor.ToString("C", Br);
+        await Api.ApagarFaturaAsync(f.Id);
+        await CarregarAsync();
+    });
 }

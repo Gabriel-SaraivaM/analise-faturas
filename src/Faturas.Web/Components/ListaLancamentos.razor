@@ -1,0 +1,117 @@
+@* Componente reaproveitado pelas abas Receitas e Gastos fixos.
+   Recebe parâmetros (Rota, Titulo, Categorias...) e a lógica é a mesma para as duas. *@
+@inherits PaginaProtegida
+
+<section class="cartao">
+    <div class="titulo-com-acao">
+        <h1>@Titulo de @EstadoMes.Nome(Mes)</h1>
+        <strong class="total-lancamentos">@Moeda(itens.Sum(i => i.Valor))</strong>
+    </div>
+    <p class="suave">@Explicacao</p>
+
+    <EditForm Model="novo" OnValidSubmit="AdicionarAsync" class="form-linha" FormName="@Rota">
+        <InputText @bind-Value="novo.Descricao" placeholder="@Exemplo" aria-label="Descrição" />
+        <InputNumber @bind-Value="novo.Valor" placeholder="Valor" step="0.01" min="0" aria-label="Valor" />
+        <InputSelect @bind-Value="novo.Categoria" aria-label="Categoria">
+            @foreach (var c in Categorias) { <option value="@c">@c</option> }
+        </InputSelect>
+        <button class="botao botao-pequeno" type="submit">Adicionar</button>
+    </EditForm>
+
+    @if (Erro is not null) { <p class="alerta">@Erro</p> }
+
+    @if (Carregando)
+    {
+        <p class="suave">Carregando...</p>
+    }
+    else if (itens.Length == 0)
+    {
+        <div class="vazio">
+            <p>Nada lançado neste mês.</p>
+            <button class="botao botao-secundario" @onclick="CopiarAsync">Copiar de @EstadoMes.Nome(EstadoMes.MesAnterior)</button>
+        </div>
+    }
+    else
+    {
+        <table class="tabela-editavel">
+            <thead><tr><th>Descrição</th><th>Categoria</th><th class="direita">Valor</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var i in itens)
+                {
+                    <tr>
+                        <td><input class="campo-inline" value="@i.Descricao" @onchange="e => SalvarAsync(i with { Descricao = e.Value?.ToString() ?? i.Descricao })" /></td>
+                        <td>
+                            <select class="campo-inline" value="@i.Categoria" @onchange="e => SalvarAsync(i with { Categoria = e.Value?.ToString() ?? i.Categoria })">
+                                @foreach (var c in Categorias) { <option value="@c">@c</option> }
+                            </select>
+                        </td>
+                        <td class="direita">
+                            <input class="campo-inline campo-valor" type="number" step="0.01" min="0"
+                                   value="@i.Valor.ToString(CultureInfo.InvariantCulture)"
+                                   @onchange="e => SalvarValorAsync(i, e.Value?.ToString())" />
+                        </td>
+                        <td class="direita"><button class="botao-icone" title="Apagar" @onclick="() => ApagarAsync(i)">🗑️</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Rota { get; set; } = "";
+    [Parameter, EditorRequired] public string Titulo { get; set; } = "";
+    [Parameter] public string Explicacao { get; set; } = "";
+    [Parameter] public string Exemplo { get; set; } = "Descrição";
+    [Parameter, EditorRequired] public string[] Categorias { get; set; } = [];
+
+    private LancamentoDto[] itens = [];
+    private Formulario novo = new();
+
+    protected override void OnParametersSet() => novo.Categoria ??= Categorias.FirstOrDefault() ?? "Outros";
+
+    protected override async Task CarregarAsync() => itens = await Api.LancamentosAsync(Rota, Mes);
+
+    private Task AdicionarAsync() => ExecutarAsync(async () =>
+    {
+        if (string.IsNullOrWhiteSpace(novo.Descricao) || novo.Valor is not > 0)
+        {
+            Erro = "Preencha a descrição e um valor maior que zero.";
+            return;
+        }
+        await Api.CriarLancamentoAsync(Rota, new LancamentoNovo(Mes, novo.Descricao, novo.Valor.Value, novo.Categoria ?? "Outros"));
+        novo = new Formulario { Categoria = novo.Categoria };
+        await CarregarAsync();
+    });
+
+    private Task SalvarAsync(LancamentoDto i) => ExecutarAsync(async () =>
+    {
+        await Api.AtualizarLancamentoAsync(Rota, i.Id, new LancamentoNovo(i.Mes, i.Descricao, i.Valor, i.Categoria));
+        await CarregarAsync();
+    });
+
+    private Task SalvarValorAsync(LancamentoDto i, string? texto) =>
+        decimal.TryParse(texto, NumberStyles.Number, CultureInfo.InvariantCulture, out var valor) && valor > 0
+            ? SalvarAsync(i with { Valor = valor })
+            : Task.CompletedTask;
+
+    private Task ApagarAsync(LancamentoDto i) => ExecutarAsync(async () =>
+    {
+        await Api.ApagarLancamentoAsync(Rota, i.Id);
+        await CarregarAsync();
+    });
+
+    private Task CopiarAsync() => ExecutarAsync(async () =>
+    {
+        var copiados = await Api.CopiarLancamentosAsync(Rota, EstadoMes.MesAnterior, Mes);
+        if (copiados.Length == 0) Erro = $"Não há lançamentos em {EstadoMes.Nome(EstadoMes.MesAnterior)} para copiar.";
+        await CarregarAsync();
+    });
+
+    private class Formulario
+    {
+        public string Descricao { get; set; } = "";
+        public decimal? Valor { get; set; }
+        public string? Categoria { get; set; }
+    }
+}
