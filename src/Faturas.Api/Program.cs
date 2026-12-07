@@ -69,9 +69,9 @@ builder.Services.AddRateLimiter(o =>
 
 var app = builder.Build();
 
-// Cria as tabelas na primeira vez que a API sobe (se ainda não existirem).
+// Cria as tabelas na primeira vez e acrescenta colunas novas em bancos que já existem.
 using (var escopo = app.Services.CreateScope())
-    escopo.ServiceProvider.GetRequiredService<BancoContexto>().Database.EnsureCreated();
+    AtualizadorBanco.Atualizar(escopo.ServiceProvider.GetRequiredService<BancoContexto>());
 
 app.UseCors();
 app.UseRateLimiter();

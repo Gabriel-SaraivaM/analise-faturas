@@ -13,7 +13,9 @@ public record LoginResponse(string Token, DateTimeOffset ExpiraEm);
 /// <summary>Uma linha lida do CSV, antes de ser salva.</summary>
 public record Transacao(DateOnly Data, string Descricao, decimal Valor, string Categoria = "Outros");
 
-public record FaturaDto(int Id, string Mes, string NomeArquivo, DateTimeOffset ImportadaEm, int Quantidade, decimal Total);
+/// <summary>Banco = nome que você dá à fatura (ex.: "Nubank"). Faturas do mesmo banco se somam no resumo.</summary>
+public record FaturaDto(int Id, string Mes, string Banco, string NomeArquivo, DateTimeOffset ImportadaEm, int Quantidade, decimal Total);
+public record FaturaAlteracao(string Banco);
 
 public record CompraDto(int Id, int FaturaId, DateOnly Data, string Descricao, string DescricaoOriginal, decimal Valor, string Categoria);
 
@@ -25,18 +27,25 @@ public record ImportacaoResultado(IReadOnlyList<FaturaDto> Faturas, int Compras,
 
 // ---------- Receitas e gastos fixos ----------
 /// <summary>Usado para receitas (salário, freela...) e gastos fixos (aluguel, luz, água...).</summary>
-public record LancamentoDto(int Id, string Mes, string Descricao, decimal Valor, string Categoria);
-public record LancamentoNovo(string Mes, string Descricao, decimal Valor, string Categoria);
+/// <summary>Pago só faz sentido nos gastos fixos (a caixinha "já paguei").</summary>
+public record LancamentoDto(int Id, string Mes, string Descricao, decimal Valor, string Categoria, bool Pago = false);
+public record LancamentoNovo(string Mes, string Descricao, decimal Valor, string Categoria, bool Pago = false);
 
 // ---------- Resumo do mês ----------
 public record ResumoCategoria(string Categoria, decimal Total, decimal Percentual, int Quantidade);
+
+/// <summary>Uma linha da tabela de resumo por banco (soma das faturas daquele banco no mês).</summary>
+public record ResumoBanco(string Banco, decimal Total, int Faturas, int Compras);
 
 public record ResumoMes(
     string Mes,
     decimal TotalReceitas,
     decimal TotalFaturas,
     decimal TotalGastosFixos,
+    decimal GastosFixosPagos,
+    decimal GastosFixosPendentes,
     decimal Saldo,                       // receitas - faturas - gastos fixos
+    IReadOnlyList<ResumoBanco> Bancos,
     IReadOnlyList<ResumoCategoria> Categorias,
     IReadOnlyList<string> Sugestoes,
     IReadOnlyList<FaturaDto> Faturas);

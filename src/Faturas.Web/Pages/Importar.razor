@@ -12,18 +12,33 @@
 
     <label class="area-upload @(enviando ? "desativada" : "")">
         <InputFile OnChange="Escolher" accept=".csv,text/csv" multiple disabled="@enviando" />
-        <span>@(arquivos.Count == 0 ? "Clique para escolher os arquivos .csv" : $"{arquivos.Count} arquivo(s) escolhido(s) — clique para trocar")</span>
+        <span>@(itens.Count == 0 ? "Clique para escolher os arquivos .csv" : $"{itens.Count} arquivo(s) escolhido(s) — clique para trocar")</span>
     </label>
 
-    @if (arquivos.Count > 0)
+    @if (itens.Count > 0)
     {
-        <ul class="lista-simples">
-            @foreach (var a in arquivos)
-            {
-                <li><span>📄 @a.Name</span><small class="suave">@(a.Size / 1024) KB</small></li>
-            }
-        </ul>
-        <button class="botao" disabled="@enviando" @onclick="ImportarAsync">
+        <p class="suave pequeno">
+            Dê a cada arquivo o <strong>nome do banco</strong>. Faturas com o mesmo nome se somam numa linha só no Resumo.
+        </p>
+        <table class="tabela-editavel tabela-importar">
+            <thead><tr><th>Arquivo</th><th>Banco</th></tr></thead>
+            <tbody>
+                @foreach (var item in itens)
+                {
+                    <tr>
+                        <td>📄 @item.Arquivo.Name <small class="suave">(@(item.Arquivo.Size / 1024) KB)</small></td>
+                        <td>
+                            <input class="campo-banco" list="bancos-conhecidos" @bind="item.Banco" placeholder="Ex.: Nubank" />
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <datalist id="bancos-conhecidos">
+            @foreach (var b in bancosConhecidos) { <option value="@b"></option> }
+        </datalist>
+
+        <button class="botao" disabled="@(enviando || itens.Any(i => string.IsNullOrWhiteSpace(i.Banco)))" @onclick="ImportarAsync">
             @(enviando ? "Importando e categorizando..." : $"Importar para {EstadoMes.Nome(Mes)}")
         </button>
     }
@@ -33,7 +48,8 @@
     @if (resultado is not null)
     {
         <div class="sucesso">
-            ✅ @resultado.Compras compras importadas de @resultado.Faturas.Count arquivo(s),
+            ✅ @resultado.Compras compras importadas de @resultado.Faturas.Count arquivo(s)
+            (@string.Join(", ", resultado.Faturas.Select(f => f.Banco))),
             categorizadas por @(resultado.Fonte == "IA" ? "IA" : "regras automáticas").
             <a href="">Ver resumo</a> · <a href="compras">Revisar compras</a>
         </div>
@@ -42,22 +58,29 @@
 </section>
 
 @code {
-    private List<IBrowserFile> arquivos = [];
+    private List<ItemImportacao> itens = [];
     private ImportacaoResultado? resultado;
     private bool enviando;
+    private string[] bancosConhecidos = [];
 
-    protected override Task CarregarAsync() => Task.CompletedTask;
+    // Bancos que você já usou aparecem como sugestão no campo.
+    protected override async Task CarregarAsync() =>
+        bancosConhecidos = (await Api.ResumoAsync(EstadoMes.MesAnterior)).Bancos
+            .Concat((await Api.ResumoAsync(Mes)).Bancos)
+            .Select(b => b.Banco).Distinct().Order().ToArray();
 
     private void Escolher(InputFileChangeEventArgs e)
     {
         resultado = null;
         Erro = null;
-        arquivos = e.GetMultipleFiles(20).ToList();
+        var arquivos = e.GetMultipleFiles(20);
         if (arquivos.Any(a => a.Size > ApiCliente.TamanhoMaximo))
         {
             Erro = "Cada arquivo pode ter no máximo 2 MB.";
-            arquivos.Clear();
+            itens = [];
+            return;
         }
+        itens = arquivos.Select(a => new ItemImportacao(a) { Banco = NomesDeBanco.Adivinhar(a.Name) }).ToList();
     }
 
     private async Task ImportarAsync()
@@ -65,9 +88,15 @@
         enviando = true;
         await ExecutarAsync(async () =>
         {
-            resultado = await Api.ImportarAsync(Mes, arquivos);
-            arquivos = [];
+            resultado = await Api.ImportarAsync(Mes, itens.Select(i => (i.Arquivo, i.Banco.Trim())).ToList());
+            itens = [];
         });
         enviando = false;
+    }
+
+    private class ItemImportacao(IBrowserFile arquivo)
+    {
+        public IBrowserFile Arquivo { get; } = arquivo;
+        public string Banco { get; set; } = "";
     }
 }

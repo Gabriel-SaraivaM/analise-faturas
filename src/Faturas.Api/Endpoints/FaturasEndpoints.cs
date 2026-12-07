@@ -22,6 +22,17 @@ public static class FaturasEndpoints
             (await db.Faturas.Include(f => f.Compras).Where(f => f.Mes == mes).ToListAsync())
                 .OrderBy(f => f.ImportadaEm).Select(f => f.ParaDto()));
 
+        // Renomear a fatura para o nome do banco (ex.: "Nubank").
+        grupo.MapPatch("/faturas/{id:int}", async (int id, FaturaAlteracao alteracao, BancoContexto db) =>
+        {
+            if (string.IsNullOrWhiteSpace(alteracao.Banco)) return Results.BadRequest("Informe o nome do banco.");
+            var fatura = await db.Faturas.Include(f => f.Compras).FirstOrDefaultAsync(f => f.Id == id);
+            if (fatura is null) return Results.NotFound();
+            fatura.Banco = alteracao.Banco.Trim();
+            await db.SaveChangesAsync();
+            return Results.Ok(fatura.ParaDto());
+        });
+
         grupo.MapDelete("/faturas/{id:int}", async (int id, BancoContexto db) =>
             await db.Faturas.Where(f => f.Id == id).ExecuteDeleteAsync() > 0 ? Results.NoContent() : Results.NotFound());
 
@@ -35,19 +46,27 @@ public static class FaturasEndpoints
     }
 
     private static async Task<IResult> ImportarAsync(
-        [FromForm] string mes, IFormFileCollection arquivos,
+        [FromForm] string mes, IFormFileCollection arquivos, HttpRequest requisicao,
         BancoContexto db, IAnalisador analisador, TimeProvider relogio, CancellationToken ct)
     {
         if (!Comum.MesValido(mes)) return Results.BadRequest("Mês inválido. Use o formato 2026-11.");
         if (arquivos.Count == 0) return Results.BadRequest("Envie pelo menos um arquivo CSV.");
 
+        // Um campo "bancos" para cada arquivo, na mesma ordem (o formulário já foi lido acima).
+        var bancos = requisicao.Form["bancos"].ToArray();
         var regras = await db.Regras.ToDictionaryAsync(r => r.Chave, ct);
         var faturas = new List<Fatura>();
         var erros = new List<string>();
         var fonte = "Regras";
 
-        foreach (var arquivo in arquivos)
+        for (var n = 0; n < arquivos.Count; n++)
         {
+            var arquivo = arquivos[n];
+            // "bancos" vem na mesma ordem dos arquivos. Sem nome, usamos um palpite pelo nome do arquivo.
+            var banco = n < bancos.Length && !string.IsNullOrWhiteSpace(bancos[n])
+                ? bancos[n].Trim()
+                : NomesDeBanco.Adivinhar(arquivo.FileName);
+
             if (arquivo.Length is 0 or > TamanhoMaximo)
             {
                 erros.Add($"{arquivo.FileName}: arquivo vazio ou maior que 2 MB.");
@@ -65,7 +84,7 @@ public static class FaturasEndpoints
             var analise = await analisador.AnalisarAsync(transacoes, ct);
             if (analise.Fonte == "IA") fonte = "IA";
 
-            var fatura = new Fatura { Mes = mes, NomeArquivo = arquivo.FileName, ImportadaEm = relogio.GetUtcNow() };
+            var fatura = new Fatura { Mes = mes, Banco = banco, NomeArquivo = arquivo.FileName, ImportadaEm = relogio.GetUtcNow() };
             foreach (var t in analise.Transacoes)
             {
                 var compra = new Compra

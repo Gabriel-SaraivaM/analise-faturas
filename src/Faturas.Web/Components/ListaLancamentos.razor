@@ -7,6 +7,16 @@
         <h1>@Titulo de @EstadoMes.Nome(Mes)</h1>
         <strong class="total-lancamentos">@Moeda(itens.Sum(i => i.Valor))</strong>
     </div>
+    @if (MostrarPago && itens.Length > 0)
+    {
+        <div class="barra-pagos" title="Quanto já foi pago">
+            <div class="preenchimento" style="width:@PercentualPago.ToString(CultureInfo.InvariantCulture)%"></div>
+        </div>
+        <p class="suave pequeno">
+            ✅ Pago: <strong>@Moeda(itens.Where(i => i.Pago).Sum(i => i.Valor))</strong>
+            · ⏳ Falta pagar: <strong>@Moeda(itens.Where(i => !i.Pago).Sum(i => i.Valor))</strong>
+        </p>
+    }
     <p class="suave">@Explicacao</p>
 
     <EditForm Model="novo" OnValidSubmit="AdicionarAsync" class="form-linha" FormName="@Rota">
@@ -34,11 +44,18 @@
     else
     {
         <table class="tabela-editavel">
-            <thead><tr><th>Descrição</th><th>Categoria</th><th class="direita">Valor</th><th></th></tr></thead>
+            <thead><tr>@if (MostrarPago) { <th class="coluna-pago" title="Marque quando pagar">Pago</th> }<th>Descrição</th><th>Categoria</th><th class="direita">Valor</th><th></th></tr></thead>
             <tbody>
                 @foreach (var i in itens)
                 {
-                    <tr>
+                    <tr class="@(MostrarPago && i.Pago ? "linha-paga" : "")">
+                        @if (MostrarPago)
+                        {
+                            <td class="coluna-pago">
+                                <input type="checkbox" class="check-pago" checked="@i.Pago" title="Marcar como pago"
+                                       @onchange="e => MarcarPagoAsync(i, e.Value is true)" />
+                            </td>
+                        }
                         <td><input class="campo-inline" value="@i.Descricao" @onchange="e => SalvarAsync(i with { Descricao = e.Value?.ToString() ?? i.Descricao })" /></td>
                         <td>
                             <select class="campo-inline" value="@i.Categoria" @onchange="e => SalvarAsync(i with { Categoria = e.Value?.ToString() ?? i.Categoria })">
@@ -64,6 +81,11 @@
     [Parameter] public string Explicacao { get; set; } = "";
     [Parameter] public string Exemplo { get; set; } = "Descrição";
     [Parameter, EditorRequired] public string[] Categorias { get; set; } = [];
+    /// <summary>Mostra a caixinha "pago" na lateral (usado nos gastos fixos).</summary>
+    [Parameter] public bool MostrarPago { get; set; }
+
+    private decimal PercentualPago =>
+        itens.Sum(i => i.Valor) is var total and > 0 ? Math.Round(itens.Where(i => i.Pago).Sum(i => i.Valor) / total * 100, 1) : 0;
 
     private LancamentoDto[] itens = [];
     private Formulario novo = new();
@@ -84,9 +106,15 @@
         await CarregarAsync();
     });
 
+    private Task MarcarPagoAsync(LancamentoDto i, bool pago) => ExecutarAsync(async () =>
+    {
+        await Api.MarcarPagoAsync(Rota, i.Id, pago);
+        await CarregarAsync();
+    });
+
     private Task SalvarAsync(LancamentoDto i) => ExecutarAsync(async () =>
     {
-        await Api.AtualizarLancamentoAsync(Rota, i.Id, new LancamentoNovo(i.Mes, i.Descricao, i.Valor, i.Categoria));
+        await Api.AtualizarLancamentoAsync(Rota, i.Id, new LancamentoNovo(i.Mes, i.Descricao, i.Valor, i.Categoria, i.Pago));
         await CarregarAsync();
     });
 

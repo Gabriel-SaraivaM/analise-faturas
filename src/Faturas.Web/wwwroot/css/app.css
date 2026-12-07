@@ -283,3 +283,26 @@ input.campo-inline:focus, select.campo-inline:focus { border-color: var(--cor-pr
 .chip:hover { border-color: var(--cor-primaria); color: var(--cor-primaria); }
 .chat-entrada { display: flex; gap: .5rem; border-top: 1px solid var(--cor-borda); padding-top: 1rem; }
 .chat-entrada input { flex: 1; padding: .7rem .8rem; border: 1px solid var(--cor-borda); border-radius: 10px; font: inherit; }
+
+/* ---------- Tabela "Resumo do mês" ---------- */
+.tabela-resumo td { padding: .65rem .5rem; }
+.tabela-resumo .linha-grupo td { font-weight: 600; }
+.tabela-resumo .linha-banco td:first-child { padding-left: 2rem; }   /* recuo: bancos ficam "dentro" de Faturas */
+.tabela-resumo .linha-banco td { color: var(--cor-suave); border-bottom-style: dashed; }
+.tabela-resumo .linha-subtotal td { font-weight: 600; background: var(--cor-fundo); }
+.tabela-resumo .linha-saldo td { font-size: 1.15rem; font-weight: 700; border-bottom: none; border-top: 2px solid var(--cor-texto); }
+.tabela-resumo .positivo { color: var(--cor-estorno); }
+.tabela-resumo .negativo { color: var(--cor-alerta); }
+
+/* ---------- Nome do banco ---------- */
+.campo-banco { max-width: 220px; font-weight: 600; }
+.tabela-importar input.campo-banco { width: 100%; padding: .5rem .6rem; border: 1px solid var(--cor-borda); border-radius: 8px; font: inherit; }
+.fatura-nome { display: flex; flex-direction: column; gap: .1rem; }
+
+/* ---------- Gastos fixos: caixinha "pago" ---------- */
+.coluna-pago { width: 56px; text-align: center; }
+.check-pago { width: 20px; height: 20px; cursor: pointer; accent-color: var(--cor-estorno); }
+tr.linha-paga input.campo-inline:not([type=number]),
+tr.linha-paga select.campo-inline { text-decoration: line-through; color: var(--cor-suave); }   /* riscado quando pago */
+.barra-pagos { height: 8px; background: var(--cor-fundo); border-radius: 99px; overflow: hidden; margin-top: .5rem; }
+.barra-pagos .preenchimento { background: var(--cor-estorno); }

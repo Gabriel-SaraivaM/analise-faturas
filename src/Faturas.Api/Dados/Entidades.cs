@@ -8,6 +8,7 @@ public class Fatura
     public int Id { get; set; }
     public string Mes { get; set; } = "";          // "2026-11"
     public string NomeArquivo { get; set; } = "";
+    public string Banco { get; set; } = "";        // nome que você escolhe: "Nubank", "Itaú"...
     public DateTimeOffset ImportadaEm { get; set; }
     public List<Compra> Compras { get; set; } = [];
 }
@@ -33,6 +34,7 @@ public class Lancamento
     public string Descricao { get; set; } = "";
     public decimal Valor { get; set; }
     public string Categoria { get; set; } = "Outros";
+    public bool Pago { get; set; }                 // caixinha "já paguei" dos gastos fixos
 }
 
 public enum TipoLancamento { Receita = 1, GastoFixo = 2 }

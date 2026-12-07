@@ -38,6 +38,18 @@ public static class ResumoEndpoints
 
         var totalFaturas = compras.Where(c => c.Valor > 0).Sum(c => c.Valor);
         var totalFixos = fixos.Sum(f => f.Valor);
+        var fixosPagos = fixos.Where(f => f.Pago).Sum(f => f.Valor);
+
+        // Uma linha por banco: faturas com o mesmo nome de banco se somam.
+        var bancos = faturas
+            .GroupBy(Comum.NomeBanco, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new ResumoBanco(
+                g.Key,
+                g.SelectMany(f => f.Compras).Where(c => c.Valor > 0).Sum(c => c.Valor),
+                g.Count(),
+                g.Sum(f => f.Compras.Count)))
+            .OrderByDescending(b => b.Total)
+            .ToList();
         var saldo = receitas - totalFaturas - totalFixos;
 
         // O gráfico junta compras do cartão e gastos fixos.
@@ -52,8 +64,8 @@ public static class ResumoEndpoints
         else if (receitas > 0)
             sugestoes.Insert(0, $"Sobraram {saldo.ToString("C", br)} ({Math.Round(saldo / receitas * 100)}% das receitas). Que tal separar uma parte para a reserva?");
 
-        return new ResumoMes(mes, receitas, totalFaturas, totalFixos, saldo,
-            Resumo.PorCategoria(tudo), sugestoes,
+        return new ResumoMes(mes, receitas, totalFaturas, totalFixos, fixosPagos, totalFixos - fixosPagos, saldo,
+            bancos, Resumo.PorCategoria(tudo), sugestoes,
             faturas.OrderBy(f => f.ImportadaEm).Select(f => f.ParaDto()).ToList());
     }
 }
