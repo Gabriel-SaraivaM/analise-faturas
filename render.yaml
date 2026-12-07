@@ -1,0 +1,21 @@
+# Blueprint do Render: cria a API no plano gratuito a partir deste repositório.
+# Valores com "sync: false" são pedidos no painel do Render na hora de criar (nunca ficam no Git).
+services:
+  - type: web
+    name: analise-faturas-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: Auth__Usuario
+        sync: false
+      - key: Auth__SenhaHash
+        sync: false
+      - key: Auth__JwtChave
+        generateValue: true
+      - key: Gemini__ChaveApi
+        sync: false

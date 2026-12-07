@@ -1,0 +1,55 @@
+name: Publicar site no GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/Faturas.Web/**"
+      - "src/Faturas.Shared/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publicar o Blazor
+        run: dotnet publish src/Faturas.Web/Faturas.Web.csproj -c Release -o publicado
+
+      - name: Ajustar para o GitHub Pages
+        run: |
+          # O site fica em https://<usuario>.github.io/<repositorio>/, então o <base> precisa do nome do repo.
+          sed -i 's#<base href="/" />#<base href="/${{ github.event.repository.name }}/" />#' publicado/wwwroot/index.html
+          # 404.html = index.html faz links diretos (ex.: /login) funcionarem.
+          cp publicado/wwwroot/index.html publicado/wwwroot/404.html
+          # Sem isso o Pages ignora a pasta _framework.
+          touch publicado/wwwroot/.nojekyll
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: publicado/wwwroot
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
