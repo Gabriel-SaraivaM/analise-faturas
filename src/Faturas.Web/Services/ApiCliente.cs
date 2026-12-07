@@ -6,6 +6,9 @@ using Microsoft.AspNetCore.Components.Forms;
 
 namespace Faturas.Web.Services;
 
+/// <summary>Erro com uma mensagem amigável para mostrar na tela.</summary>
+public class ErroApi(string mensagem) : Exception(mensagem);
+
 /// <summary>Todas as chamadas do site para a API ficam aqui.</summary>
 public class ApiCliente(HttpClient http, Sessao sessao)
 {
@@ -28,25 +31,75 @@ public class ApiCliente(HttpClient http, Sessao sessao)
         };
     }
 
-    public async Task<(AnaliseResultado? Resultado, string? Erro)> AnalisarAsync(IBrowserFile arquivo)
-    {
-        using var conteudo = new MultipartFormDataContent();
-        var corpo = new StreamContent(arquivo.OpenReadStream(TamanhoMaximo));
-        corpo.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
-        conteudo.Add(corpo, "arquivo", arquivo.Name);
+    // ---------- Resumo ----------
+    public Task<ResumoMes> ResumoAsync(string mes) => GetAsync<ResumoMes>($"api/resumo/{mes}");
 
-        using var pedido = new HttpRequestMessage(HttpMethod.Post, "api/faturas/analisar") { Content = conteudo };
+    // ---------- Faturas e compras ----------
+    public async Task<ImportacaoResultado> ImportarAsync(string mes, IReadOnlyList<IBrowserFile> arquivos)
+    {
+        using var form = new MultipartFormDataContent { { new StringContent(mes), "mes" } };
+        foreach (var arquivo in arquivos)
+        {
+            var corpo = new StreamContent(arquivo.OpenReadStream(TamanhoMaximo));
+            corpo.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
+            form.Add(corpo, "arquivos", arquivo.Name);
+        }
+        return await EnviarAsync<ImportacaoResultado>(HttpMethod.Post, "api/faturas/importar", form);
+    }
+
+    public Task ApagarFaturaAsync(int id) => EnviarAsync<object>(HttpMethod.Delete, $"api/faturas/{id}");
+
+    public Task<CompraDto[]> ComprasAsync(string mes) => GetAsync<CompraDto[]>($"api/compras?mes={mes}");
+
+    public Task<CompraDto> AlterarCompraAsync(int id, CompraAlteracao alteracao) =>
+        EnviarAsync<CompraDto>(HttpMethod.Patch, $"api/compras/{id}", JsonContent.Create(alteracao));
+
+    // ---------- Receitas e gastos fixos (rota = "receitas" ou "gastos-fixos") ----------
+    public Task<LancamentoDto[]> LancamentosAsync(string rota, string mes) => GetAsync<LancamentoDto[]>($"api/{rota}?mes={mes}");
+
+    public Task<LancamentoDto> CriarLancamentoAsync(string rota, LancamentoNovo novo) =>
+        EnviarAsync<LancamentoDto>(HttpMethod.Post, $"api/{rota}", JsonContent.Create(novo));
+
+    public Task<LancamentoDto> AtualizarLancamentoAsync(string rota, int id, LancamentoNovo novo) =>
+        EnviarAsync<LancamentoDto>(HttpMethod.Put, $"api/{rota}/{id}", JsonContent.Create(novo));
+
+    public Task ApagarLancamentoAsync(string rota, int id) => EnviarAsync<object>(HttpMethod.Delete, $"api/{rota}/{id}");
+
+    public Task<LancamentoDto[]> CopiarLancamentosAsync(string rota, string de, string para) =>
+        EnviarAsync<LancamentoDto[]>(HttpMethod.Post, $"api/{rota}/copiar?de={de}&para={para}");
+
+    // ---------- Chat ----------
+    public Task<ChatResposta> ChatAsync(ChatRequest pedido) =>
+        EnviarAsync<ChatResposta>(HttpMethod.Post, "api/chat", JsonContent.Create(pedido));
+
+    // ---------- Base: coloca o token e trata erros num lugar só ----------
+    private Task<T> GetAsync<T>(string url) => EnviarAsync<T>(HttpMethod.Get, url);
+
+    private async Task<T> EnviarAsync<T>(HttpMethod metodo, string url, HttpContent? conteudo = null)
+    {
+        using var pedido = new HttpRequestMessage(metodo, url) { Content = conteudo };
         pedido.Headers.Authorization = new AuthenticationHeaderValue("Bearer", sessao.Token);
 
-        var resposta = await http.SendAsync(pedido);
+        HttpResponseMessage resposta;
+        try
+        {
+            resposta = await http.SendAsync(pedido);
+        }
+        catch (HttpRequestException)
+        {
+            throw new ErroApi("Não consegui falar com a API. Ela pode estar acordando; tente de novo em alguns segundos.");
+        }
+
         if (resposta.StatusCode == HttpStatusCode.Unauthorized)
         {
             await sessao.SairAsync();
-            return (null, "Sua sessão expirou. Entre novamente.");
+            throw new ErroApi("Sua sessão expirou. Entre novamente.");
         }
         if (!resposta.IsSuccessStatusCode)
-            return (null, (await resposta.Content.ReadAsStringAsync()).Trim('"'));
+            throw new ErroApi((await resposta.Content.ReadAsStringAsync()).Trim('"') is { Length: > 0 } msg ? msg : "Algo deu errado.");
 
-        return (await resposta.Content.ReadFromJsonAsync<AnaliseResultado>(), null);
+        if (resposta.StatusCode == HttpStatusCode.NoContent || typeof(T) == typeof(object))
+            return default!;
+        return (await resposta.Content.ReadFromJsonAsync<T>())!;
     }
 }

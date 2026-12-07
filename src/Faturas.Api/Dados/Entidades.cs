@@ -1,0 +1,53 @@
+namespace Faturas.Api.Dados;
+
+// Entidades = classes que viram tabelas no banco (o Entity Framework faz isso por nós).
+// Cada propriedade vira uma coluna; "Id" vira a chave primária automaticamente.
+
+public class Fatura
+{
+    public int Id { get; set; }
+    public string Mes { get; set; } = "";          // "2026-11"
+    public string NomeArquivo { get; set; } = "";
+    public DateTimeOffset ImportadaEm { get; set; }
+    public List<Compra> Compras { get; set; } = [];
+}
+
+public class Compra
+{
+    public int Id { get; set; }
+    public int FaturaId { get; set; }
+    public Fatura? Fatura { get; set; }
+    public DateOnly Data { get; set; }
+    public string DescricaoOriginal { get; set; } = "";  // como veio do banco
+    public string Descricao { get; set; } = "";          // como você quer ver (editável)
+    public decimal Valor { get; set; }
+    public string Categoria { get; set; } = "Outros";
+}
+
+/// <summary>Receita (salário etc.) ou gasto fixo (aluguel etc.). O campo Tipo separa os dois.</summary>
+public class Lancamento
+{
+    public int Id { get; set; }
+    public TipoLancamento Tipo { get; set; }
+    public string Mes { get; set; } = "";
+    public string Descricao { get; set; } = "";
+    public decimal Valor { get; set; }
+    public string Categoria { get; set; } = "Outros";
+}
+
+public enum TipoLancamento { Receita = 1, GastoFixo = 2 }
+
+/// <summary>
+/// Quando você renomeia ou recategoriza uma compra, guardamos uma regra.
+/// Na próxima fatura, compras com a mesma descrição original já chegam do seu jeito.
+/// </summary>
+public class RegraUsuario
+{
+    public int Id { get; set; }
+    public string Chave { get; set; } = "";   // descrição original normalizada (minúsculas, sem espaços extras)
+    public string? Descricao { get; set; }
+    public string? Categoria { get; set; }
+
+    public static string Normalizar(string descricao) =>
+        string.Join(' ', descricao.Trim().ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+}

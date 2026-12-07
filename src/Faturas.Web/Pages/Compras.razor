@@ -1,0 +1,95 @@
+@page "/compras"
+@inherits PaginaProtegida
+
+<PageTitle>Compras · Análise de Faturas</PageTitle>
+
+<section class="cartao">
+    <div class="titulo-com-acao">
+        <h1>Compras de @EstadoMes.Nome(Mes)</h1>
+        <span class="suave">@Filtradas.Count() de @compras.Length · @Moeda(Filtradas.Where(c => c.Valor > 0).Sum(c => c.Valor))</span>
+    </div>
+
+    <div class="filtros">
+        <input type="search" placeholder="Buscar compra..." @bind="busca" @bind:event="oninput" />
+        <select @bind="Categoria">
+            <option value="">Todas as categorias</option>
+            @foreach (var c in Categorias.Todas) { <option value="@c">@c</option> }
+        </select>
+        <label class="checkbox" title="Aplica a mudança também às compras com a mesma descrição, agora e nas próximas faturas">
+            <input type="checkbox" @bind="lembrar" /> Lembrar para compras iguais
+        </label>
+    </div>
+
+    @if (Erro is not null) { <p class="alerta">@Erro</p> }
+    @if (aviso is not null) { <p class="sucesso">@aviso</p> }
+
+    @if (Carregando)
+    {
+        <p class="suave">Carregando...</p>
+    }
+    else if (compras.Length == 0)
+    {
+        <p class="vazio">Nenhuma compra neste mês. <a href="importar">Importe uma fatura</a>.</p>
+    }
+    else
+    {
+        <div class="tabela-rolagem">
+            <table class="tabela-editavel">
+                <thead>
+                    <tr><th>Data</th><th>Nome (clique para editar)</th><th>Categoria</th><th class="direita">Valor</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in Filtradas)
+                    {
+                        <tr class="@(c.Valor < 0 ? "estorno" : "")">
+                            <td>@c.Data.ToString("dd/MM")</td>
+                            <td>
+                                <input class="campo-inline" value="@c.Descricao"
+                                       @onchange="e => AlterarAsync(c, e.Value?.ToString(), null)" />
+                                @if (c.Descricao != c.DescricaoOriginal)
+                                {
+                                    <small class="suave original">original: @c.DescricaoOriginal</small>
+                                }
+                            </td>
+                            <td>
+                                <select class="campo-inline" value="@c.Categoria" @onchange="e => AlterarAsync(c, null, e.Value?.ToString())">
+                                    @foreach (var cat in Categorias.Todas) { <option value="@cat">@cat</option> }
+                                </select>
+                            </td>
+                            <td class="direita">@Moeda(c.Valor)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    [SupplyParameterFromQuery] public string? Categoria { get; set; }
+
+    private CompraDto[] compras = [];
+    private string busca = "";
+    private bool lembrar = true;
+    private string? aviso;
+
+    private IEnumerable<CompraDto> Filtradas => compras
+        .Where(c => string.IsNullOrEmpty(Categoria) || c.Categoria == Categoria)
+        .Where(c => busca.Length == 0
+                    || c.Descricao.Contains(busca, StringComparison.OrdinalIgnoreCase)
+                    || c.DescricaoOriginal.Contains(busca, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task CarregarAsync() => compras = await Api.ComprasAsync(Mes);
+
+    private Task AlterarAsync(CompraDto compra, string? descricao, string? categoria) => ExecutarAsync(async () =>
+    {
+        aviso = null;
+        await Api.AlterarCompraAsync(compra.Id, new CompraAlteracao(descricao, categoria, lembrar));
+        // Recarrega porque a regra pode ter mudado outras compras iguais.
+        var antes = compras.Count(c => c.DescricaoOriginal == compra.DescricaoOriginal);
+        await CarregarAsync();
+        aviso = lembrar && antes > 1
+            ? $"Salvo em {antes} compras iguais. As próximas faturas também virão assim."
+            : "Salvo.";
+    });
+}

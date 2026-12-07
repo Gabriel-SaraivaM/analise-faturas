@@ -14,11 +14,3 @@ public interface IAnalisador
     Task<Analise> AnalisarAsync(IReadOnlyList<Transacao> transacoes, CancellationToken ct = default);
 }
 
-public static class Categorias
-{
-    public static readonly string[] Todas =
-    [
-        "Alimentação", "Mercado", "Transporte", "Moradia", "Saúde", "Educação",
-        "Lazer", "Assinaturas", "Compras", "Viagem", "Serviços", "Outros"
-    ];
-}

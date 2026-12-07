@@ -1,0 +1,126 @@
+@page "/chat"
+@inherits PaginaProtegida
+@inject ChatEstado Estado
+
+<PageTitle>Chat com IA · Análise de Faturas</PageTitle>
+
+<section class="cartao chat">
+    <div class="titulo-com-acao">
+        <h1>Chat sobre @EstadoMes.Nome(Mes)</h1>
+        @if (Estado.Itens.Count > 0)
+        {
+            <button class="botao botao-secundario" @onclick="Estado.Itens.Clear">Nova conversa</button>
+        }
+    </div>
+    <p class="suave pequeno">
+        A IA vê os totais do mês e suas compras (só nome e valor). Ela pode sugerir mudar nomes e categorias:
+        nada muda sem você clicar em <strong>Aplicar</strong>.
+    </p>
+
+    <div class="chat-mensagens">
+        @if (Estado.Itens.Count == 0)
+        {
+            <div class="chat-sugestoes">
+                @foreach (var s in Exemplos)
+                {
+                    <button class="chip" @onclick="() => EnviarAsync(s)">@s</button>
+                }
+            </div>
+        }
+
+        @foreach (var item in Estado.Itens)
+        {
+            <div class="balao @(item.Mensagem.Papel == "ia" ? "balao-ia" : "balao-usuario")">
+                @item.Mensagem.Texto
+
+                @if (item.Acoes.Count > 0)
+                {
+                    <ul class="acoes">
+                        @foreach (var a in item.Acoes)
+                        {
+                            <li>
+                                <span>
+                                    @(a.Tipo == "categoria" ? "Mudar categoria" : "Renomear")
+                                    <strong>@NomeCompra(a.CompraId)</strong> para <strong>@a.NovoValor</strong>
+                                    @if (!string.IsNullOrEmpty(a.Explicacao)) { <small class="suave"> · @a.Explicacao</small> }
+                                </span>
+                                @if (item.Aplicadas.Contains(a))
+                                {
+                                    <span class="aplicada">✓ Aplicado</span>
+                                }
+                                else
+                                {
+                                    <button class="botao botao-pequeno" @onclick="() => AplicarAsync(item, a)">Aplicar</button>
+                                }
+                            </li>
+                        }
+                    </ul>
+                    @if (item.Acoes.Count > 1 && item.Aplicadas.Count < item.Acoes.Count)
+                    {
+                        <button class="botao botao-secundario botao-pequeno" @onclick="() => AplicarTodasAsync(item)">Aplicar todas</button>
+                    }
+                }
+            </div>
+        }
+
+        @if (enviando) { <div class="balao balao-ia digitando">Pensando...</div> }
+    </div>
+
+    @if (Erro is not null) { <p class="alerta">@Erro</p> }
+
+    <form class="chat-entrada" @onsubmit="() => EnviarAsync(texto)" @onsubmit:preventDefault>
+        <input @bind="texto" @bind:event="oninput" placeholder="Pergunte algo sobre seus gastos..." disabled="@enviando" />
+        <button class="botao botao-pequeno" type="submit" disabled="@(enviando || string.IsNullOrWhiteSpace(texto))">Enviar</button>
+    </form>
+</section>
+
+@code {
+    private static readonly string[] Exemplos =
+    [
+        "Onde eu mais gastei este mês?",
+        "Quanto posso economizar com delivery?",
+        "Revise as categorias das compras em 'Outros'",
+        "Sugira nomes melhores para compras genéricas"
+    ];
+
+    private string texto = "";
+    private bool enviando;
+    private Dictionary<int, string> nomes = [];
+
+    protected override async Task CarregarAsync() =>
+        nomes = (await Api.ComprasAsync(Mes)).ToDictionary(c => c.Id, c => c.Descricao);
+
+    private string NomeCompra(int id) => nomes.GetValueOrDefault(id, $"#{id}");
+
+    private async Task EnviarAsync(string mensagem)
+    {
+        if (string.IsNullOrWhiteSpace(mensagem) || enviando) return;
+        var historico = Estado.Itens.Select(i => i.Mensagem).ToList();
+        Estado.Itens.Add(new ItemChat(new ChatMensagem("usuario", mensagem)));
+        texto = "";
+        enviando = true;
+
+        await ExecutarAsync(async () =>
+        {
+            var resposta = await Api.ChatAsync(new ChatRequest(Mes, historico, mensagem));
+            Estado.Itens.Add(new ItemChat(new ChatMensagem("ia", resposta.Texto), resposta.Acoes));
+        });
+        enviando = false;
+    }
+
+    private Task AplicarAsync(ItemChat item, AcaoSugerida a) => ExecutarAsync(async () =>
+    {
+        var alteracao = a.Tipo == "categoria"
+            ? new CompraAlteracao(null, a.NovoValor)
+            : new CompraAlteracao(a.NovoValor, null);
+        var compra = await Api.AlterarCompraAsync(a.CompraId, alteracao);
+        nomes[compra.Id] = compra.Descricao;
+        item.Aplicadas.Add(a);
+    });
+
+    private async Task AplicarTodasAsync(ItemChat item)
+    {
+        foreach (var a in item.Acoes.Where(a => !item.Aplicadas.Contains(a)).ToList())
+            await AplicarAsync(item, a);
+    }
+}

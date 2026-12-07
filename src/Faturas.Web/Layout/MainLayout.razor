@@ -1,26 +1,47 @@
 @inherits LayoutComponentBase
 @implements IDisposable
 @inject Sessao Sessao
+@inject EstadoMes EstadoMes
 @inject NavigationManager Nav
 
 <header class="topo">
     <a class="marca" href="">💳 Análise de Faturas</a>
     @if (Sessao.Logado)
     {
-        <button class="botao botao-secundario" @onclick="SairAsync">Sair</button>
+        <div class="topo-acoes">
+            <label class="seletor-mes" title="Mês que você está vendo">
+                <span>Mês</span>
+                <input type="month" value="@EstadoMes.Mes" @onchange="e => EstadoMes.Mes = e.Value?.ToString() ?? EstadoMes.Mes" />
+            </label>
+            <button class="botao botao-secundario" @onclick="SairAsync">Sair</button>
+        </div>
     }
 </header>
+
+@if (Sessao.Logado)
+{
+    <nav class="abas">
+        <NavLink href="" Match="NavLinkMatch.All">📊 Resumo</NavLink>
+        <NavLink href="compras">🧾 Compras</NavLink>
+        <NavLink href="receitas">💰 Receitas</NavLink>
+        <NavLink href="gastos-fixos">🏠 Gastos fixos</NavLink>
+        <NavLink href="importar">⬆️ Importar</NavLink>
+        <NavLink href="chat">💬 Chat com IA</NavLink>
+    </nav>
+}
 
 <main class="conteudo">
     @Body
 </main>
 
 <footer class="rodape">
-    Projeto pessoal de estudo em C# e Blazor. Seus dados não ficam guardados.
+    Projeto pessoal de estudo em C# e Blazor.
 </footer>
 
 @code {
-    protected override void OnInitialized() => Sessao.Mudou += StateHasChanged;
+    protected override void OnInitialized() => Sessao.Mudou += Atualizar;
+
+    private void Atualizar() => InvokeAsync(StateHasChanged);
 
     private async Task SairAsync()
     {
@@ -28,5 +49,5 @@
         Nav.NavigateTo("login");
     }
 
-    public void Dispose() => Sessao.Mudou -= StateHasChanged;
+    public void Dispose() => Sessao.Mudou -= Atualizar;
 }

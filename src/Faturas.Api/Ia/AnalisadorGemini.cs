@@ -1,33 +1,21 @@
 using System.Globalization;
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Faturas.Shared;
-using Microsoft.Extensions.Options;
 
 namespace Faturas.Api.Ia;
-
-public class GeminiOptions
-{
-    /// <summary>Chave da API do Google AI Studio. Fica só no servidor (variável Gemini__ChaveApi).</summary>
-    public string ChaveApi { get; set; } = "";
-    /// <summary>Modelo a usar. Veja os disponíveis em https://ai.google.dev/gemini-api/docs/models</summary>
-    public string Modelo { get; set; } = "gemini-flash-latest";
-}
 
 /// <summary>
 /// Pede ao Gemini para categorizar as compras e sugerir economias.
 /// Só enviamos descrição (anonimizada) e valor, nunca nome, cartão ou datas.
 /// Se a chamada falhar, cai no analisador por regras.
 /// </summary>
-public class AnalisadorGemini(HttpClient http, IOptions<GeminiOptions> opcoes, AnalisadorPorRegras planoB, ILogger<AnalisadorGemini> log)
+public class AnalisadorGemini(GeminiCliente gemini, AnalisadorPorRegras planoB, ILogger<AnalisadorGemini> log)
     : IAnalisador
 {
-    private readonly GeminiOptions _opcoes = opcoes.Value;
-
     public async Task<Analise> AnalisarAsync(IReadOnlyList<Transacao> transacoes, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(_opcoes.ChaveApi) || transacoes.Count == 0)
+        if (!gemini.Configurado || transacoes.Count == 0)
             return await planoB.AnalisarAsync(transacoes, ct);
 
         try
@@ -67,27 +55,7 @@ public class AnalisadorGemini(HttpClient http, IOptions<GeminiOptions> opcoes, A
             {{JsonSerializer.Serialize(itens)}}
             """;
 
-        var corpo = new
-        {
-            contents = new[] { new { parts = new[] { new { text = prompt } } } },
-            generationConfig = new { responseMimeType = "application/json", temperature = 0.2 }
-        };
-
-        using var pedido = new HttpRequestMessage(HttpMethod.Post,
-            $"https://generativelanguage.googleapis.com/v1beta/models/{_opcoes.Modelo}:generateContent")
-        {
-            Content = JsonContent.Create(corpo)
-        };
-        pedido.Headers.Add("x-goog-api-key", _opcoes.ChaveApi);
-
-        using var resposta = await http.SendAsync(pedido, ct);
-        resposta.EnsureSuccessStatusCode();
-
-        using var json = await JsonDocument.ParseAsync(await resposta.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-        var texto = json.RootElement.GetProperty("candidates")[0]
-            .GetProperty("content").GetProperty("parts")[0].GetProperty("text").GetString()
-            ?? throw new InvalidOperationException("Resposta vazia da IA.");
-
+        var texto = await gemini.GerarJsonAsync(prompt, ct);
         return LerResposta(texto);
     }
 
