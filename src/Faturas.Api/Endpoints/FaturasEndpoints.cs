@@ -112,7 +112,7 @@ public static class FaturasEndpoints
 
     private static async Task<IResult> AlterarCompraAsync(int id, CompraAlteracao alteracao, BancoContexto db)
     {
-        var compra = await db.Compras.FindAsync(id);
+        var compra = await db.Compras.FirstOrDefaultAsync(c => c.Id == id);
         if (compra is null) return Results.NotFound();
 
         var descricao = string.IsNullOrWhiteSpace(alteracao.Descricao) ? null : alteracao.Descricao.Trim();

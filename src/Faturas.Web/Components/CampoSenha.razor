@@ -1,0 +1,20 @@
+@* Campo de senha com "olho mágico": clicar no olho mostra/esconde o que foi digitado. *@
+
+<div class="campo-senha">
+    <input id="@Id" type="@(visivel ? "text" : "password")" value="@Value" placeholder="@Placeholder"
+           autocomplete="@Autocomplete" @oninput="e => ValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)" />
+    <button type="button" class="olho" @onclick="() => visivel = !visivel"
+            title="@(visivel ? "Esconder senha" : "Mostrar senha")" aria-label="@(visivel ? "Esconder senha" : "Mostrar senha")">
+        @(visivel ? "🙈" : "👁️")
+    </button>
+</div>
+
+@code {
+    [Parameter] public string? Id { get; set; }
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public string Autocomplete { get; set; } = "current-password";
+    [Parameter] public string? Placeholder { get; set; }
+
+    private bool visivel;
+}

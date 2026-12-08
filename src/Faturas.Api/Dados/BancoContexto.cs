@@ -1,10 +1,20 @@
+using Faturas.Api.Auth;
 using Microsoft.EntityFrameworkCore;
 
 namespace Faturas.Api.Dados;
 
-/// <summary>O "DbContext" é a porta de entrada para o banco: cada DbSet é uma tabela.</summary>
-public class BancoContexto(DbContextOptions<BancoContexto> opcoes) : DbContext(opcoes)
+/// <summary>
+/// O "DbContext" é a porta de entrada para o banco: cada DbSet é uma tabela.
+/// Ele também separa os dados por usuário com "filtros globais": toda consulta em Faturas,
+/// Compras, Lançamentos e Regras ganha automaticamente um "WHERE UsuarioId = (usuário atual)".
+/// Assim nenhum endpoint precisa lembrar de filtrar, e um usuário nunca vê dados de outro.
+/// </summary>
+public class BancoContexto(DbContextOptions<BancoContexto> opcoes, IUsuarioAtual? usuarioAtual = null) : DbContext(opcoes)
 {
+    /// <summary>Dono dos dados desta requisição (0 = ninguém, ex.: na inicialização).</summary>
+    public int UsuarioIdAtual => usuarioAtual?.Id ?? 0;
+
+    public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<Fatura> Faturas => Set<Fatura>();
     public DbSet<Compra> Compras => Set<Compra>();
     public DbSet<Lancamento> Lancamentos => Set<Lancamento>();
@@ -22,7 +32,31 @@ public class BancoContexto(DbContextOptions<BancoContexto> opcoes) : DbContext(o
         modelo.Entity<Compra>().Property(c => c.Valor).HasPrecision(12, 2);
         modelo.Entity<Lancamento>().Property(l => l.Valor).HasPrecision(12, 2);
         modelo.Entity<Lancamento>().HasIndex(l => new { l.Tipo, l.Mes });
-        modelo.Entity<RegraUsuario>().HasIndex(r => r.Chave).IsUnique();
+        modelo.Entity<RegraUsuario>().HasIndex(r => new { r.UsuarioId, r.Chave }).IsUnique();
+        modelo.Entity<Usuario>().HasIndex(u => u.Nome).IsUnique();
+        modelo.Entity<Fatura>().HasIndex(f => f.UsuarioId);
+        modelo.Entity<Lancamento>().HasIndex(l => l.UsuarioId);
+
+        // Filtros globais: o EF lê UsuarioIdAtual a cada consulta.
+        modelo.Entity<Fatura>().HasQueryFilter(f => f.UsuarioId == UsuarioIdAtual);
+        modelo.Entity<Compra>().HasQueryFilter(c => c.Fatura!.UsuarioId == UsuarioIdAtual);
+        modelo.Entity<Lancamento>().HasQueryFilter(l => l.UsuarioId == UsuarioIdAtual);
+        modelo.Entity<RegraUsuario>().HasQueryFilter(r => r.UsuarioId == UsuarioIdAtual);
+    }
+
+    /// <summary>Ao salvar algo novo, já preenche o dono com o usuário atual.</summary>
+    public override Task<int> SaveChangesAsync(CancellationToken ct = default)
+    {
+        foreach (var entrada in ChangeTracker.Entries().Where(e => e.State == EntityState.Added))
+        {
+            switch (entrada.Entity)
+            {
+                case Fatura f when f.UsuarioId == 0: f.UsuarioId = UsuarioIdAtual; break;
+                case Lancamento l when l.UsuarioId == 0: l.UsuarioId = UsuarioIdAtual; break;
+                case RegraUsuario r when r.UsuarioId == 0: r.UsuarioId = UsuarioIdAtual; break;
+            }
+        }
+        return base.SaveChangesAsync(ct);
     }
 }
 

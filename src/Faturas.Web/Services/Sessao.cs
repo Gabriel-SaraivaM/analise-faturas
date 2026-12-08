@@ -4,8 +4,9 @@ using Microsoft.JSInterop;
 namespace Faturas.Web.Services;
 
 /// <summary>
-/// Guarda o token de login. Fica no sessionStorage do navegador:
+/// Guarda o login (token, nome e tipo do usuário) no sessionStorage do navegador:
 /// some quando você fecha a aba, o que é mais seguro que o localStorage.
+/// Para o admin, guarda também DE QUEM são os dados que ele está vendo.
 /// </summary>
 public class Sessao(IJSRuntime js)
 {
@@ -13,12 +14,21 @@ public class Sessao(IJSRuntime js)
     private LoginResponse? _login;
     private bool _carregado;
 
+    /// <summary>Login ou logout.</summary>
     public event Action? Mudou;
+    /// <summary>O admin trocou o usuário que está vendo.</summary>
+    public event Action? VisaoMudou;
 
     public string? Token => _login is { } l && l.ExpiraEm > DateTimeOffset.UtcNow ? l.Token : null;
     public bool Logado => Token is not null;
+    public string Nome => _login?.Nome ?? "";
+    public int UsuarioId => _login?.UsuarioId ?? 0;
+    public bool EhAdmin => _login?.Papel == Papeis.Admin;
 
-    /// <summary>Lê o token salvo (se houver) na primeira vez que a página abre.</summary>
+    /// <summary>Usuário cujos dados estão na tela (null = os meus).</summary>
+    public UsuarioDto? Vendo { get; private set; }
+    public bool VendoOutro => Vendo is not null && Vendo.Id != UsuarioId;
+
     public async Task CarregarAsync()
     {
         if (_carregado) return;
@@ -31,6 +41,7 @@ public class Sessao(IJSRuntime js)
     public async Task EntrarAsync(LoginResponse login)
     {
         _login = login;
+        Vendo = null;
         await js.InvokeVoidAsync("sessionStorage.setItem", Chave, System.Text.Json.JsonSerializer.Serialize(login));
         Mudou?.Invoke();
     }
@@ -38,7 +49,16 @@ public class Sessao(IJSRuntime js)
     public async Task SairAsync()
     {
         _login = null;
+        Vendo = null;
         await js.InvokeVoidAsync("sessionStorage.removeItem", Chave);
         Mudou?.Invoke();
+    }
+
+    /// <summary>Só o admin usa: escolhe de quem ver os dados (null = voltar para os meus).</summary>
+    public void Ver(UsuarioDto? usuario)
+    {
+        if (!EhAdmin) return;
+        Vendo = usuario is null || usuario.Id == UsuarioId ? null : usuario;
+        VisaoMudou?.Invoke();
     }
 }

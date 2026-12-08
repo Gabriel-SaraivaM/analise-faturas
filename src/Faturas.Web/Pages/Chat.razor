@@ -87,8 +87,16 @@
     private bool enviando;
     private Dictionary<int, string> nomes = [];
 
-    protected override async Task CarregarAsync() =>
+    protected override async Task CarregarAsync()
+    {
+        var dono = Sessao.Vendo?.Id ?? Sessao.UsuarioId;
+        if (Estado.DonoId != dono)
+        {
+            Estado.Itens.Clear();
+            Estado.DonoId = dono;
+        }
         nomes = (await Api.ComprasAsync(Mes)).ToDictionary(c => c.Id, c => c.Descricao);
+    }
 
     private string NomeCompra(int id) => nomes.GetValueOrDefault(id, $"#{id}");
 

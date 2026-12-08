@@ -30,6 +30,7 @@ public abstract class PaginaProtegida : ComponentBase, IDisposable
             return;
         }
         EstadoMes.Mudou += AoMudarMes;
+        Sessao.VisaoMudou += AoMudarMes; // admin trocou de usuário: recarrega igual à troca de mês
         await RecarregarAsync();
     }
 
@@ -67,5 +68,9 @@ public abstract class PaginaProtegida : ComponentBase, IDisposable
 
     protected static string Moeda(decimal valor) => valor.ToString("C", CultureInfo.GetCultureInfo("pt-BR"));
 
-    public virtual void Dispose() => EstadoMes.Mudou -= AoMudarMes;
+    public virtual void Dispose()
+    {
+        EstadoMes.Mudou -= AoMudarMes;
+        Sessao.VisaoMudou -= AoMudarMes;
+    }
 }

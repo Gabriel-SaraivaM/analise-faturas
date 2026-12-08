@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject Sessao Sessao
 @inject EstadoMes EstadoMes
+@inject ApiCliente Api
 @inject NavigationManager Nav
 
 <header class="topo">
@@ -9,10 +10,25 @@
     @if (Sessao.Logado)
     {
         <div class="topo-acoes">
+            @if (Sessao.EhAdmin && usuarios.Length > 1)
+            {
+                <label class="seletor-mes" title="De quem são os dados na tela">
+                    <span>👤 Ver</span>
+                    <select value="@(Sessao.Vendo?.Id ?? Sessao.UsuarioId)" @onchange="TrocarUsuario">
+                        @foreach (var u in usuarios)
+                        {
+                            <option value="@u.Id">@u.Nome@(u.Id == Sessao.UsuarioId ? " (eu)" : "")</option>
+                        }
+                    </select>
+                </label>
+            }
             <label class="seletor-mes" title="Mês que você está vendo">
                 <span>Mês</span>
                 <input type="month" value="@EstadoMes.Mes" @onchange="e => EstadoMes.Mes = e.Value?.ToString() ?? EstadoMes.Mes" />
             </label>
+            <span class="usuario-logado" title="@(Sessao.EhAdmin ? "Administrador" : "Usuário")">
+                @Sessao.Nome@(Sessao.EhAdmin ? " ⭐" : "")
+            </span>
             <button class="botao botao-secundario" @onclick="SairAsync">Sair</button>
         </div>
     }
@@ -27,7 +43,19 @@
         <NavLink href="gastos-fixos">🏠 Gastos fixos</NavLink>
         <NavLink href="importar">⬆️ Importar</NavLink>
         <NavLink href="chat">💬 Chat com IA</NavLink>
+        @if (Sessao.EhAdmin)
+        {
+            <NavLink href="usuarios">👥 Usuários</NavLink>
+        }
     </nav>
+
+    @if (Sessao.VendoOutro)
+    {
+        <div class="faixa-vendo">
+            <span>👀 Você está vendo os dados de <strong>@Sessao.Vendo!.Nome</strong>. O que você mudar aqui muda para ele.</span>
+            <button class="botao botao-secundario botao-pequeno" @onclick="() => Sessao.Ver(null)">Voltar para os meus</button>
+        </div>
+    }
 }
 
 <main class="conteudo">
@@ -39,9 +67,37 @@
 </footer>
 
 @code {
-    protected override void OnInitialized() => Sessao.Mudou += Atualizar;
+    private UsuarioDto[] usuarios = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        Sessao.Mudou += AoMudarSessao;
+        Sessao.VisaoMudou += Atualizar;
+        await Sessao.CarregarAsync();
+        await CarregarUsuariosAsync();
+    }
+
+    private async Task CarregarUsuariosAsync()
+    {
+        usuarios = [];
+        if (!Sessao.Logado || !Sessao.EhAdmin) return;
+        try { usuarios = await Api.UsuariosAsync(); }
+        catch (ErroApi) { /* sem lista: o seletor simplesmente não aparece */ }
+    }
+
+    private void AoMudarSessao() => InvokeAsync(async () =>
+    {
+        await CarregarUsuariosAsync();
+        StateHasChanged();
+    });
 
     private void Atualizar() => InvokeAsync(StateHasChanged);
+
+    private void TrocarUsuario(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var id))
+            Sessao.Ver(usuarios.FirstOrDefault(u => u.Id == id));
+    }
 
     private async Task SairAsync()
     {
@@ -49,5 +105,9 @@
         Nav.NavigateTo("login");
     }
 
-    public void Dispose() => Sessao.Mudou -= Atualizar;
+    public void Dispose()
+    {
+        Sessao.Mudou -= AoMudarSessao;
+        Sessao.VisaoMudou -= Atualizar;
+    }
 }

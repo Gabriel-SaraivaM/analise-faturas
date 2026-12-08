@@ -19,6 +19,16 @@ Navegador ──► GitHub Pages (Blazor WebAssembly: telas em C#, HTML e CSS)
 - **Dados guardados no Neon** (Postgres gratuito): faturas, compras editadas, receitas, gastos fixos e suas regras.
   No seu PC, sem configurar nada, a API usa um arquivo SQLite local (`faturas-local.db`).
 
+## Usuários
+
+- **Admin**: o usuário de `Auth__Usuario` é criado como admin na primeira vez que a API sobe. Ele vê a aba
+  Usuários e, no topo, o seletor **👤 Ver** para olhar os dados de qualquer usuário.
+- **Usuário**: vê e altera só o que ele mesmo importou/lançou. A separação é feita no banco por
+  *filtros globais* do Entity Framework (`BancoContexto.OnModelCreating`), então nenhum endpoint esquece de filtrar.
+- Qualquer um troca a própria senha na tela de login (🔑 Alterar minha senha).
+- Esqueceu a senha do admin? Gere um hash novo com `hash-senha`, coloque em `Auth__SenhaHash` e crie
+  `Auth__RedefinirSenhaAdmin=true` no Render por um deploy (depois apague essa variável).
+
 ## Abas do site
 
 | Aba | O que faz |
@@ -28,6 +38,7 @@ Navegador ──► GitHub Pages (Blazor WebAssembly: telas em C#, HTML e CSS)
 | 💰 Receitas | Salário, freelas etc. do mês |
 | 🏠 Gastos fixos | Aluguel, luz, água... (botão para copiar do mês anterior) |
 | ⬆️ Importar | Um ou vários CSVs de uma vez; tudo soma no mês escolhido no topo |
+| 👥 Usuários (só admin) | Criar usuários, redefinir senha, apagar e "Ver dados" de qualquer um |
 | 💬 Chat com IA | Perguntas sobre o mês; a IA sugere mudanças e você clica em "Aplicar" |
 - **Privacidade**: antes de ir para a IA, a descrição passa pelo `Anonimizador` (remove números longos e e-mails).
   No plano gratuito do Gemini o Google pode usar o conteúdo enviado para melhorar seus produtos.
