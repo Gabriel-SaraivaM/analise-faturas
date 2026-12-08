@@ -29,7 +29,8 @@ public class ApiTests : IClassFixture<ApiTests.Fabrica>
             builder.UseSetting("Auth:Usuario", "gabriel");
             builder.UseSetting("Auth:SenhaHash", HashSenha.Gerar("senha-de-teste"));
             builder.UseSetting("Auth:JwtChave", "chave-de-teste-com-mais-de-32-caracteres!!");
-            builder.UseSetting("Gemini:ChaveApi", ""); // sem IA nos testes: usa regras
+            builder.UseSetting("Gemini:ChaveApi", "");
+            builder.UseSetting("TentativasLoginPorMinuto", "1000"); // os testes fazem muitos logins // sem IA nos testes: usa regras
             builder.UseSetting("ConnectionStrings:Banco", $"Data Source={_arquivoBanco}");
         }
 

@@ -6,39 +6,68 @@
 <PageTitle>Entrar · Análise de Faturas</PageTitle>
 
 <section class="cartao cartao-login">
-    <h1>Entrar</h1>
-    <p class="suave">Acesso restrito. Use o usuário e a senha configurados na API.</p>
+    @if (!alterandoSenha)
+    {
+        <h1>Entrar</h1>
+        <p class="suave">Acesso restrito. Use o usuário e a senha que você recebeu.</p>
 
-    <EditForm Model="form" OnValidSubmit="EntrarAsync" FormName="login">
-        <DataAnnotationsValidator />
+        <EditForm Model="form" OnValidSubmit="EntrarAsync" FormName="login">
+            <DataAnnotationsValidator />
 
-        <label for="usuario">Usuário</label>
-        <InputText id="usuario" @bind-Value="form.Usuario" autocomplete="username" />
-        <ValidationMessage For="() => form.Usuario" />
+            <label for="usuario">Usuário</label>
+            <InputText id="usuario" @bind-Value="form.Usuario" autocomplete="username" />
+            <ValidationMessage For="() => form.Usuario" />
 
-        <label for="senha">Senha</label>
-        <InputText id="senha" type="password" @bind-Value="form.Senha" autocomplete="current-password" />
-        <ValidationMessage For="() => form.Senha" />
+            <label for="senha">Senha</label>
+            <CampoSenha Id="senha" @bind-Value="form.Senha" />
+            <ValidationMessage For="() => form.Senha" />
 
-        @if (erro is not null)
-        {
-            <p class="alerta">@erro</p>
-        }
+            @if (erro is not null) { <p class="alerta">@erro</p> }
+            @if (aviso is not null) { <p class="sucesso">@aviso</p> }
 
-        <button class="botao" type="submit" disabled="@carregando">
-            @(carregando ? "Entrando..." : "Entrar")
-        </button>
-        @if (carregando)
-        {
-            <p class="suave pequeno">Na primeira vez do dia o servidor pode levar até 1 minuto para acordar.</p>
-        }
-    </EditForm>
+            <button class="botao" type="submit" disabled="@carregando">@(carregando ? "Entrando..." : "Entrar")</button>
+            @if (carregando)
+            {
+                <p class="suave pequeno">Na primeira vez do dia o servidor pode levar até 1 minuto para acordar.</p>
+            }
+        </EditForm>
+
+        <button class="link-botao" @onclick="AbrirTrocaSenha">🔑 Alterar minha senha</button>
+    }
+    else
+    {
+        <h1>Alterar senha</h1>
+        <p class="suave">Informe sua senha atual e escolha uma nova (mínimo de 8 caracteres).</p>
+
+        <form @onsubmit="AlterarSenhaAsync" @onsubmit:preventDefault>
+            <label for="usuario-troca">Usuário</label>
+            <input id="usuario-troca" @bind="troca.Usuario" autocomplete="username" />
+
+            <label for="senha-atual">Senha atual</label>
+            <CampoSenha Id="senha-atual" @bind-Value="troca.SenhaAtual" />
+
+            <label for="senha-nova">Nova senha</label>
+            <CampoSenha Id="senha-nova" @bind-Value="troca.NovaSenha" Autocomplete="new-password" />
+
+            <label for="senha-confirma">Repita a nova senha</label>
+            <CampoSenha Id="senha-confirma" @bind-Value="troca.Confirmacao" Autocomplete="new-password" />
+
+            @if (erro is not null) { <p class="alerta">@erro</p> }
+
+            <button class="botao" type="submit" disabled="@carregando">@(carregando ? "Salvando..." : "Salvar nova senha")</button>
+        </form>
+
+        <button class="link-botao" @onclick="VoltarAoLogin">← Voltar para entrar</button>
+    }
 </section>
 
 @code {
     private readonly LoginForm form = new();
+    private TrocaForm troca = new();
     private string? erro;
+    private string? aviso;
     private bool carregando;
+    private bool alterandoSenha;
 
     protected override async Task OnInitializedAsync()
     {
@@ -50,7 +79,7 @@
     private async Task EntrarAsync()
     {
         carregando = true;
-        erro = null;
+        erro = aviso = null;
         try
         {
             var (login, falha) = await Api.LoginAsync(form.Usuario, form.Senha);
@@ -72,6 +101,52 @@
         }
     }
 
+    private void AbrirTrocaSenha()
+    {
+        troca = new TrocaForm { Usuario = form.Usuario };
+        erro = aviso = null;
+        alterandoSenha = true;
+    }
+
+    private void VoltarAoLogin()
+    {
+        erro = null;
+        alterandoSenha = false;
+    }
+
+    private async Task AlterarSenhaAsync()
+    {
+        erro = null;
+        if (string.IsNullOrWhiteSpace(troca.Usuario) || string.IsNullOrEmpty(troca.SenhaAtual))
+        {
+            erro = "Preencha o usuário e a senha atual.";
+            return;
+        }
+        if (troca.NovaSenha.Length < 8) { erro = "A nova senha precisa ter pelo menos 8 caracteres."; return; }
+        if (troca.NovaSenha != troca.Confirmacao) { erro = "As duas senhas novas não são iguais."; return; }
+
+        carregando = true;
+        try
+        {
+            erro = await Api.AlterarSenhaAsync(new AlterarSenhaPedido(troca.Usuario.Trim(), troca.SenhaAtual, troca.NovaSenha));
+            if (erro is null)
+            {
+                form.Usuario = troca.Usuario.Trim();
+                form.Senha = "";
+                aviso = "Senha alterada! Entre com a nova senha.";
+                alterandoSenha = false;
+            }
+        }
+        catch (HttpRequestException)
+        {
+            erro = "Não consegui falar com a API. Tente de novo em alguns segundos.";
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
     private class LoginForm
     {
         [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Informe o usuário.")]
@@ -79,5 +154,13 @@
 
         [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Informe a senha.")]
         public string Senha { get; set; } = "";
+    }
+
+    private class TrocaForm
+    {
+        public string Usuario { get; set; } = "";
+        public string SenhaAtual { get; set; } = "";
+        public string NovaSenha { get; set; } = "";
+        public string Confirmacao { get; set; } = "";
     }
 }

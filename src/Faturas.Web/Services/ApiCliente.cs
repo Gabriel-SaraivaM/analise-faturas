@@ -76,6 +76,26 @@ public class ApiCliente(HttpClient http, Sessao sessao)
     public Task<LancamentoDto[]> CopiarLancamentosAsync(string rota, string de, string para) =>
         EnviarAsync<LancamentoDto[]>(HttpMethod.Post, $"api/{rota}/copiar?de={de}&para={para}");
 
+    // ---------- Usuários (só admin) ----------
+    public Task<UsuarioDto[]> UsuariosAsync() => GetAsync<UsuarioDto[]>("api/usuarios");
+
+    public Task<UsuarioDto> CriarUsuarioAsync(UsuarioNovo novo) =>
+        EnviarAsync<UsuarioDto>(HttpMethod.Post, "api/usuarios", JsonContent.Create(novo));
+
+    public Task RedefinirSenhaAsync(int id, string novaSenha) =>
+        EnviarAsync<object>(HttpMethod.Put, $"api/usuarios/{id}/senha", JsonContent.Create(new RedefinirSenha(novaSenha)));
+
+    public Task ApagarUsuarioAsync(int id) => EnviarAsync<object>(HttpMethod.Delete, $"api/usuarios/{id}");
+
+    /// <summary>Usado na tela de login (não precisa estar logado).</summary>
+    public async Task<string?> AlterarSenhaAsync(AlterarSenhaPedido pedido)
+    {
+        var resposta = await http.PostAsJsonAsync("api/conta/alterar-senha", pedido);
+        if (resposta.IsSuccessStatusCode) return null;
+        if (resposta.StatusCode == HttpStatusCode.TooManyRequests) return "Muitas tentativas. Espere um minuto.";
+        return (await resposta.Content.ReadAsStringAsync()).Trim('"');
+    }
+
     // ---------- Chat ----------
     public Task<ChatResposta> ChatAsync(ChatRequest pedido) =>
         EnviarAsync<ChatResposta>(HttpMethod.Post, "api/chat", JsonContent.Create(pedido));
@@ -87,6 +107,9 @@ public class ApiCliente(HttpClient http, Sessao sessao)
     {
         using var pedido = new HttpRequestMessage(metodo, url) { Content = conteudo };
         pedido.Headers.Authorization = new AuthenticationHeaderValue("Bearer", sessao.Token);
+        // Admin vendo os dados de outro usuário: a API só aceita este cabeçalho de quem é admin.
+        if (sessao.VendoOutro)
+            pedido.Headers.Add("X-Ver-Usuario", sessao.Vendo!.Id.ToString());
 
         HttpResponseMessage resposta;
         try

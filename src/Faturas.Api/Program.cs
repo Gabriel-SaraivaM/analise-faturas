@@ -27,7 +27,9 @@ if (Encoding.UTF8.GetByteCount(auth.JwtChave) < 32)
 builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection("Auth"));
 builder.Services.Configure<GeminiOptions>(builder.Configuration.GetSection("Gemini"));
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton<TokenService>();
+builder.Services.AddScoped<TokenService>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IUsuarioAtual, UsuarioAtual>();
 builder.Services.AddSingleton<AnalisadorPorRegras>();
 builder.Services.AddHttpClient<GeminiCliente>(c => c.Timeout = TimeSpan.FromSeconds(60));
 builder.Services.AddScoped<IAnalisador, AnalisadorGemini>();
@@ -58,20 +60,21 @@ var origensPermitidas = builder.Configuration.GetSection("OrigensPermitidas").Ge
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
     p.WithOrigins(origensPermitidas).AllowAnyHeader().WithMethods("GET", "POST", "PUT", "PATCH", "DELETE")));
 
-// ---------- Limite de tentativas de login (5 por minuto por IP) ----------
+// ---------- Limite de tentativas de login (padrão: 5 por minuto por IP) ----------
+var tentativasPorMinuto = builder.Configuration.GetValue("TentativasLoginPorMinuto", 5);
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "?",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = tentativasPorMinuto, Window = TimeSpan.FromMinutes(1) }));
 });
 
 var app = builder.Build();
 
 // Cria as tabelas na primeira vez e acrescenta colunas novas em bancos que já existem.
 using (var escopo = app.Services.CreateScope())
-    AtualizadorBanco.Atualizar(escopo.ServiceProvider.GetRequiredService<BancoContexto>());
+    AtualizadorBanco.Atualizar(escopo.ServiceProvider.GetRequiredService<BancoContexto>(), auth, TimeProvider.System);
 
 app.UseCors();
 app.UseRateLimiter();
@@ -88,6 +91,7 @@ app.MapPost("/api/auth/login", (LoginRequest pedido, TokenService tokens) =>
 app.MapearFaturas();
 app.MapearLancamentos();
 app.MapearResumo();
+app.MapearUsuarios();
 
 app.MapPost("/api/chat", async (ChatRequest pedido, ChatIa chat, CancellationToken ct) =>
         Comum.MesValido(pedido.Mes) && !string.IsNullOrWhiteSpace(pedido.Mensagem)

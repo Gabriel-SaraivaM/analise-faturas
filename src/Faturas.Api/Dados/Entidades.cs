@@ -6,6 +6,7 @@ namespace Faturas.Api.Dados;
 public class Fatura
 {
     public int Id { get; set; }
+    public int UsuarioId { get; set; }             // dono da fatura
     public string Mes { get; set; } = "";          // "2026-11"
     public string NomeArquivo { get; set; } = "";
     public string Banco { get; set; } = "";        // nome que você escolhe: "Nubank", "Itaú"...
@@ -29,6 +30,7 @@ public class Compra
 public class Lancamento
 {
     public int Id { get; set; }
+    public int UsuarioId { get; set; }
     public TipoLancamento Tipo { get; set; }
     public string Mes { get; set; } = "";
     public string Descricao { get; set; } = "";
@@ -46,10 +48,21 @@ public enum TipoLancamento { Receita = 1, GastoFixo = 2 }
 public class RegraUsuario
 {
     public int Id { get; set; }
+    public int UsuarioId { get; set; }
     public string Chave { get; set; } = "";   // descrição original normalizada (minúsculas, sem espaços extras)
     public string? Descricao { get; set; }
     public string? Categoria { get; set; }
 
     public static string Normalizar(string descricao) =>
         string.Join(' ', descricao.Trim().ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+}
+
+/// <summary>Quem pode entrar no site. O admin (Gabriel) vem da configuração; os outros são criados por ele.</summary>
+public class Usuario
+{
+    public int Id { get; set; }
+    public string Nome { get; set; } = "";
+    public string SenhaHash { get; set; } = "";
+    public string Papel { get; set; } = global::Faturas.Shared.Papeis.Usuario;
+    public DateTimeOffset CriadoEm { get; set; }
 }

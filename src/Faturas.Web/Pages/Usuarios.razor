@@ -1,0 +1,141 @@
+@page "/usuarios"
+@inherits PaginaProtegida
+
+<PageTitle>Usuários · Análise de Faturas</PageTitle>
+
+@if (!Sessao.EhAdmin)
+{
+    <section class="cartao"><p>Só o administrador pode ver esta página.</p></section>
+}
+else
+{
+    <section class="cartao">
+        <h1>Usuários</h1>
+        <p class="suave">
+            Cada usuário só vê o que ele mesmo importou. Você, como admin, pode ver os dados de qualquer um
+            (botão <strong>Ver dados</strong> ou o seletor no topo).
+        </p>
+
+        @if (Erro is not null) { <p class="alerta">@Erro</p> }
+        @if (aviso is not null) { <p class="sucesso">@aviso</p> }
+
+        <table class="tabela-editavel">
+            <thead><tr><th>Nome</th><th>Tipo</th><th class="direita">Faturas</th><th class="direita">Lançamentos</th><th>Criado em</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var u in usuarios)
+                {
+                    <tr>
+                        <td><strong>@u.Nome</strong>@if (u.Id == Sessao.UsuarioId) { <small class="suave"> (você)</small> }</td>
+                        <td><span class="etiqueta">@(u.Papel == Papeis.Admin ? "Admin" : "Usuário")</span></td>
+                        <td class="direita">@u.Faturas</td>
+                        <td class="direita">@u.Lancamentos</td>
+                        <td>@u.CriadoEm.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                        <td><div class="acoes-usuario">
+                            <button class="botao botao-secundario botao-pequeno" @onclick="() => VerDados(u)">Ver dados</button>
+                            @if (u.Id != Sessao.UsuarioId)
+                            {
+                                <button class="botao botao-secundario botao-pequeno" @onclick="() => AbrirSenha(u)">Nova senha</button>
+                                @if (confirmandoApagar == u.Id)
+                                {
+                                    <span class="confirmar">
+                                        Apagar @u.Nome e todos os dados?
+                                        <button class="botao botao-perigo botao-pequeno" @onclick="() => ApagarAsync(u)">Sim, apagar</button>
+                                        <button class="botao botao-secundario botao-pequeno" @onclick="() => confirmandoApagar = null">Não</button>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <button class="botao-icone" title="Apagar usuário" @onclick="() => confirmandoApagar = u.Id">🗑️</button>
+                                }
+                            }
+                        </div></td>
+                    </tr>
+                    @if (trocandoSenha == u.Id)
+                    {
+                        <tr>
+                            <td colspan="6">
+                                <form class="form-linha form-senha" @onsubmit="() => RedefinirAsync(u)" @onsubmit:preventDefault>
+                                    <CampoSenha @bind-Value="novaSenha" Autocomplete="new-password" Placeholder="@($"Nova senha para {u.Nome}")" />
+                                    <button class="botao botao-pequeno" type="submit">Salvar</button>
+                                    <button class="botao botao-secundario botao-pequeno" type="button" @onclick="() => trocandoSenha = null">Cancelar</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </section>
+
+    <section class="cartao">
+        <h2>Novo usuário</h2>
+        <form class="form-linha" @onsubmit="CriarAsync" @onsubmit:preventDefault>
+            <input @bind="novo.Nome" placeholder="Nome de usuário" aria-label="Nome de usuário" autocomplete="off" />
+            <CampoSenha @bind-Value="novo.Senha" Autocomplete="new-password" Placeholder="Senha (mín. 8)" />
+            <select @bind="novo.Papel" aria-label="Tipo">
+                <option value="@Papeis.Usuario">Usuário (vê só os dele)</option>
+                <option value="@Papeis.Admin">Admin (vê tudo)</option>
+            </select>
+            <button class="botao botao-pequeno" type="submit">Criar</button>
+        </form>
+        <p class="suave pequeno">Passe o usuário e a senha para a pessoa. Ela pode trocar a senha na tela de login.</p>
+    </section>
+}
+
+@code {
+    private UsuarioDto[] usuarios = [];
+    private NovoForm novo = new();
+    private int? confirmandoApagar;
+    private int? trocandoSenha;
+    private string novaSenha = "";
+    private string? aviso;
+
+    protected override async Task CarregarAsync()
+    {
+        if (Sessao.EhAdmin) usuarios = await Api.UsuariosAsync();
+    }
+
+    private void VerDados(UsuarioDto u)
+    {
+        Sessao.Ver(u);
+        Nav.NavigateTo("");
+    }
+
+    private void AbrirSenha(UsuarioDto u)
+    {
+        novaSenha = "";
+        trocandoSenha = u.Id;
+    }
+
+    private Task CriarAsync() => ExecutarAsync(async () =>
+    {
+        aviso = null;
+        var criado = await Api.CriarUsuarioAsync(new UsuarioNovo(novo.Nome, novo.Senha, novo.Papel));
+        aviso = $"Usuário {criado.Nome} criado.";
+        novo = new NovoForm();
+        await CarregarAsync();
+    });
+
+    private Task RedefinirAsync(UsuarioDto u) => ExecutarAsync(async () =>
+    {
+        await Api.RedefinirSenhaAsync(u.Id, novaSenha);
+        aviso = $"Senha de {u.Nome} alterada.";
+        trocandoSenha = null;
+    });
+
+    private Task ApagarAsync(UsuarioDto u) => ExecutarAsync(async () =>
+    {
+        await Api.ApagarUsuarioAsync(u.Id);
+        if (Sessao.Vendo?.Id == u.Id) Sessao.Ver(null);
+        aviso = $"Usuário {u.Nome} apagado.";
+        confirmandoApagar = null;
+        await CarregarAsync();
+    });
+
+    private class NovoForm
+    {
+        public string Nome { get; set; } = "";
+        public string Senha { get; set; } = "";
+        public string Papel { get; set; } = Papeis.Usuario;
+    }
+}

@@ -7,7 +7,19 @@ namespace Faturas.Shared;
 
 // ---------- Login ----------
 public record LoginRequest(string Usuario, string Senha);
-public record LoginResponse(string Token, DateTimeOffset ExpiraEm);
+public record LoginResponse(string Token, DateTimeOffset ExpiraEm, int UsuarioId = 0, string Nome = "", string Papel = Papeis.Usuario);
+
+// ---------- Usuários ----------
+public static class Papeis
+{
+    public const string Admin = "Admin";      // vê e gerencia tudo
+    public const string Usuario = "Usuario";  // vê só o que ele mesmo importou
+}
+
+public record UsuarioDto(int Id, string Nome, string Papel, DateTimeOffset CriadoEm, int Faturas, int Lancamentos);
+public record UsuarioNovo(string Nome, string Senha, string Papel = Papeis.Usuario);
+public record AlterarSenhaPedido(string Usuario, string SenhaAtual, string NovaSenha);
+public record RedefinirSenha(string NovaSenha);
 
 // ---------- Faturas e compras ----------
 /// <summary>Uma linha lida do CSV, antes de ser salva.</summary>
